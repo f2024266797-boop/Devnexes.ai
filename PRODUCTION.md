@@ -1,28 +1,9 @@
-# Devnexes AI: production setup
+# Devnexes AI
 
-## Local model
+Use npm ci and npm run dev on localhost. Set GROQ_API_KEY_1 for chat, planning and image analysis and GEMINI_API_KEY_1 for code in .env. Optional slots 2 and 3 rotate within the same provider. Use GROQ_MODEL and GEMINI_MODEL to choose models. Tavily search is optional.
 
-Install Ollama, then run:
+The Vite development and preview servers relay local .env credentials through a loopback-only endpoint. Keep .env private. Restart Vite after changing keys. Static production deployments require user-provided keys in API Keys settings. Those overrides are saved on the device. Use a protected backend before sharing hosted credentials. Vercel search uses api/search.js and TAVILY_API_KEY.
 
-```powershell
-ollama pull qwen2.5vl:3b
-```
+Use /code or Canvas Code to explicitly request an artifact. Code edits use the latest file in that conversation. Chat stays on Groq. OpenRouter Free handles research and verification when an OpenRouter key is configured. The optional Free vision backup switch in API Keys allows the current image and question to be sent to OpenRouter when Groq is temporarily unavailable or rate limited. This also applies to individual ZIP images and OCR checks. Run npm run build to refresh dist.
 
-Set `VITE_OLLAMA_MODEL=qwen2.5vl:3b` in `.env`, then start with `npm run dev`.
-The composer discovers the models actually installed in Ollama. Vision-tagged
-models support image, screenshot and OCR requests.
-
-## Runtime behavior
-
-- The selected model chooses the smallest useful plan; simple chat has no
-  unnecessary nodes.
-- Plans are validated for safe node types, unique IDs, dependencies and stages.
-- Independent same-stage nodes run concurrently; dependencies remain ordered.
-- Responses appear as the model streams. UI writes are limited to animation
-  frames so streaming remains responsive, and the red stop control cancels a run.
-
-## Deploy search securely
-
-For Vercel, add `TAVILY_API_KEY` only in Project Settings → Environment
-Variables. `/api/search` holds the upstream call server-side. Never use
-`VITE_TAVILY_API_KEY`; Vite exposes every `VITE_` variable to a browser.
+Chat history and selected archive data stay in local browser storage. Clearing site data removes them. Image galleries and previews use the saved files on the device. Cloud analysis requires a provider. Previewing a file does not request cloud analysis.

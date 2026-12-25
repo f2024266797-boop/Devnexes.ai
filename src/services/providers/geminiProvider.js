@@ -12,14 +12,14 @@
  */
 
 import {
-  readEnv, readLocalStorage, writeLocalStorage, isRealKey, maskKey, stripThink
+  providerFetch, readEnv, readLocalStorage, writeLocalStorage, isRealKey, maskKey, stripThink
 } from './env.js';
 
 const SLOT_COUNT = 3;
 const COOLDOWN_MS = 60_000;
 const HTTP_TIMEOUT_MS = 120_000;
 
-export const DEFAULT_GEMINI_MODEL = readEnv('VITE_GEMINI_MODEL') || readEnv('GEMINI_MODEL') || 'gemini-3-flash-preview';
+export const DEFAULT_GEMINI_MODEL = readEnv('VITE_GEMINI_MODEL') || readEnv('GEMINI_MODEL') || 'gemini-2.5-flash';
 
 export const GEMINI_MODEL_CHAIN = Array.from(new Set([
   DEFAULT_GEMINI_MODEL,
@@ -227,7 +227,7 @@ async function executeGeminiStream({
       body.systemInstruction = { parts: [{ text: systemPrompt.trim() }] };
     }
 
-    const response = await fetch(url, {
+    const response = await providerFetch(key,model,url, {
       method: 'POST',
       headers: authHeaders(key),
       body: JSON.stringify(body),

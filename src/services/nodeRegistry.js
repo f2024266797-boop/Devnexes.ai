@@ -10,8 +10,6 @@
  * read from this registry.
  */
 
-export const MAX_PLAN_NODES = 8;
-export const MAX_PLAN_STAGES = 6;
 
 export const NODE_DEFINITIONS = {
   search: {
@@ -32,7 +30,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'Deep Research',
     category: 'retrieval',
     icon: 'book',
-    provider: 'Multi-query Search + Groq/Gemini',
+    provider: 'Web search + OpenRouter Free or Groq',
     needsImage: false,
     producesCode: false,
     description: 'Fires 2–3 focused queries in parallel, merges and de-duplicates sources, then digests them into a cited research brief.',
@@ -44,7 +42,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'Analysis',
     category: 'reasoning',
     icon: 'sparkles',
-    provider: 'Groq / Gemini',
+    provider: 'Groq',
     needsImage: false,
     producesCode: false,
     description: 'Deep reasoning, diagnosis, architecture, planning, explanation and drafting. Consumes earlier node outputs when listed in inputFrom.',
@@ -56,7 +54,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'Vision / OCR',
     category: 'vision',
     icon: 'eye',
-    provider: 'Gemini Vision / Groq',
+    provider: 'Groq Vision',
     needsImage: true,
     producesCode: false,
     description: 'Inspects the attached image or screenshot: OCR text extraction, UI layout review, chart reading and error diagnosis.',
@@ -68,7 +66,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'Code',
     category: 'code',
     icon: 'code',
-    provider: 'Gemini → Ollama fallback',
+    provider: 'Gemini',
     needsImage: false,
     producesCode: true,
     description: 'Generates 100% complete, runnable source code as a Canvas artifact. Can modify the previous code artifact from conversation history.',
@@ -80,7 +78,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'Review',
     category: 'reasoning',
     icon: 'clipboard',
-    provider: 'Groq / Gemini',
+    provider: 'Groq',
     needsImage: false,
     producesCode: false,
     description: 'Audits an earlier deliverable (code, plan or answer) for bugs, security issues, missing requirements and accuracy; returns a verdict with prioritised fixes.',
@@ -92,7 +90,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'CLI',
     category: 'tool',
     icon: 'terminal',
-    provider: 'Groq / Gemini',
+    provider: 'Groq',
     needsImage: false,
     producesCode: false,
     description: 'Produces exact, minimal copy-pasteable Windows PowerShell / CMD commands to install, run, test or deploy the project.',
@@ -200,7 +198,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'Verify',
     category: 'reasoning',
     icon: 'shieldcheck',
-    provider: 'Groq / Gemini',
+    provider: 'OpenRouter Free or Groq',
     needsImage: false,
     producesCode: false,
     description: 'Audits earlier findings and the draft answer against the user request and the retrieved sources, flagging unsupported claims and fixing them.',
@@ -236,7 +234,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'SQL',
     category: 'reasoning',
     icon: 'database',
-    provider: 'Groq / Gemini',
+    provider: 'Groq',
     needsImage: false,
     producesCode: false,
     description: 'Explains, reviews and optimizes a SQL query: what it returns, join/filter issues, performance risks and a cleaner rewrite.',
@@ -260,7 +258,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'Translate',
     category: 'utility',
     icon: 'languages',
-    provider: 'Groq / Gemini',
+    provider: 'Groq',
     needsImage: false,
     producesCode: false,
     description: 'Translates content between languages (Urdu, Roman Urdu, English, Arabic, Hindi, etc.) while preserving markdown formatting.',
@@ -272,7 +270,7 @@ export const NODE_DEFINITIONS = {
     shortLabel: 'Summarize',
     category: 'utility',
     icon: 'filetext',
-    provider: 'Groq / Gemini',
+    provider: 'Groq',
     needsImage: false,
     producesCode: false,
     description: 'Condenses long text or earlier node outputs into crisp key points, actions or structured extraction.',

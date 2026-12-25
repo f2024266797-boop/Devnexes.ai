@@ -1,0 +1,15 @@
+.dv-workspace .markdown-body .katex-display{
+ display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;
+ margin:12px 0 18px;padding:17px 14px;border-radius:14px;
+ border:1px solid var(--border);background:var(--panel);color:var(--text);
+ font-size:1.04em;direction:ltr;scrollbar-width:thin
+}
+.dv-workspace .markdown-body .katex-display:first-of-type{
+ background:var(--accent-soft);color:var(--advice)
+}
+.dv-workspace .markdown-body .katex-display>.katex{min-width:max-content}
+.dv-workspace .markdown-body .katex{direction:ltr}
+.dv-workspace .markdown-body .katex-error{color:inherit;white-space:pre-wrap}
+@media (max-width:540px){
+ .dv-workspace .markdown-body .katex-display{padding:14px 10px;font-size:.92em}
+}

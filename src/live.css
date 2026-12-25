@@ -1,0 +1,272 @@
+/* Inline activity timeline, using the same palette as the message. */
+.dv-workspace .dv-activity.thinking{margin:0 0 10px;padding:0;font-size:14px}
+.dv-workspace .dv-activity.thinking button{gap:8px;padding:4px 0;min-height:32px;color:var(--text-2);font-size:13px}
+.dv-activity button b{font-weight:550;color:var(--text)}
+.dv-activity button span{font-size:12px}
+.dv-activity[data-live=yes] button b{color:var(--accent)}
+.dv-workspace .dv-activity.thinking ol{padding:3px 4px 6px 0;margin:0;max-height:min(46dvh,410px);overscroll-behavior:contain}
+.dv-workspace .dv-activity.thinking li{gap:12px;align-items:flex-start;padding:9px 0;line-height:1.5}
+.dv-workspace .dv-activity.thinking li>svg{width:17px;height:17px;margin:2px 0 0 1px}
+.dv-workspace .dv-activity.thinking li:has(~li):after{left:9px;top:32px;bottom:-7px;background:var(--border)}
+.dv-workspace .dv-activity.thinking li small{margin-top:2px;font-size:12px;color:var(--text-2)}
+.dv-workspace .dv-activity.thinking li strong{font-weight:550}
+.dv-workspace .dv-activity.thinking li>span{margin-top:2px;font-size:12px}
+.dv-workspace .dv-activity.thinking li[data-status=running]>div{border-radius:10px;background:var(--tint);padding:8px 12px;margin:-7px 0 0 -6px}
+.dv-workspace .dv-activity details{margin-top:5px}
+.dv-workspace .dv-activity summary{width:fit-content}
+.dv-workspace .dv-answer{font-size:clamp(15px,2cqw,16px);line-height:1.72;min-width:0;overflow-wrap:anywhere}
+.dv-answer .markdown-body{font-size:inherit;color:var(--text)}
+.dv-answer .markdown-body :is(h1,h2,h3){color:var(--text);letter-spacing:-.018em;line-height:1.35;text-wrap:balance;margin:1.35em 0 .55em;font-weight:650}
+.dv-answer .markdown-body :is(h1,h2,h3):first-child{margin-top:0}
+.dv-answer .markdown-body :is(h1,h2){font-size:1.22em}
+.dv-answer .markdown-body h3{font-size:1.08em}
+.dv-answer .markdown-body table{font-size:14px;line-height:1.55}
+.dv-answer .markdown-body :is(th,td){vertical-align:top;padding:12px 14px}
+.dv-answer .markdown-body th{color:var(--text);background:var(--soft)}
+.dv-answer .markdown-body td:first-child{color:var(--text);font-weight:550}
+.dv-workspace .dv-answer .sheet{border:0;box-shadow:none;border-radius:0;font-size:15px;line-height:1.6;background:transparent;margin:0}
+.dv-workspace .dv-answer .sheet header.fmt-row{align-items:flex-start;padding:2px 0 14px;background:none;border:0}
+.dv-workspace .dv-answer .sheet header strong{font-size:clamp(18px,3.4cqw,22px);font-weight:650;letter-spacing:-.025em;margin:0;text-wrap:balance}
+.dv-answer .sheet header .fmt-btn{color:var(--text-2);background:var(--soft);border-radius:50%;width:33px;height:33px}
+.dv-answer .sheet .fmt-tools{gap:6px}
+.dv-answer .sheet .sheet-summary{padding:0;border:0;margin:0 0 16px;color:var(--text-2);font-size:15px}
+.dv-answer .sheet .fmt-items{padding:0;gap:12px}
+.dv-answer .sheet:is([data-family=Schedule],[data-family=Checklist],[data-family=Guide],[data-family=Writing]) .fmt-items{gap:0;grid-template-columns:minmax(0,1fr)}
+.dv-answer .sheet:is([data-family=Schedule],[data-family=Checklist],[data-family=Guide],[data-family=Writing]) .fmt-item{border:0;border-top:1px solid var(--border);background:none;padding:16px 0;border-radius:0}
+.dv-answer .sheet[data-family=Guide] .fmt-item:has(.fmt-num){padding-inline-start:42px}
+.dv-answer .sheet .fmt-num{background:var(--tint);color:var(--accent);left:0;top:15px}
+.dv-answer .sheet .lesson{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
+.dv-answer .sheet .lesson>div{margin:0}
+.dv-answer .sheet .lesson .lesson-index{display:grid;place-items:center;min-width:34px;min-height:34px;border-radius:11px;background:var(--tint);color:var(--accent);padding:3px 8px;font-size:14px}
+.dv-answer .lesson .lesson-heading{display:flex;flex-wrap:wrap;align-items:start;gap:6px 10px;margin-bottom:5px}
+.dv-answer .lesson-heading strong{flex:1 1 160px;font-size:16px;line-height:1.45}
+.dv-answer .lesson-heading time{font-size:12px;color:var(--text-2);background:var(--soft);border-radius:15px;padding:3px 10px}
+.dv-answer .lesson p{margin:0;color:var(--text-2);font-size:14px}
+.dv-answer .sheet .fmt-track{padding:0 0 12px;font-size:13px;color:var(--text-2)}
+.dv-answer .sheet .fmt-check{padding-block:11px!important}
+.dv-answer .sheet .comparison section{padding:15px 0}
+.dv-answer .sheet .comparison .pair>div{min-width:0}
+.dv-answer .sheet .comparison .delta{background:none;padding:0;margin:9px 0 0;font-size:14px}
+.dv-answer .sheet .comparison .pair b{font-size:14px}
+.dv-answer .sheet .report-body{padding:0}
+.dv-answer .sheet .report-body h3{font-size:17px}
+.dv-answer .sheet .sheet-scroll{border:1px solid var(--border);border-radius:13px}
+@container(max-width:360px){
+.dv-answer .sheet .lesson{gap:10px}
+.dv-answer .lesson .lesson-heading{gap:5px}
+.dv-answer .sheet .comparison .pair{font-size:14px}
+.dv-answer .sheet .pair>div+div{padding-left:10px}
+.dv-answer .sheet .pair>div:first-child{padding-right:10px}
+}
+
+/* Keep each value and its heading together on narrow screens, including split view. */
+.dv-workspace .dv-answer{container-type:inline-size}
+.dv-answer .markdown-body th{white-space:normal;font-size:12px;text-transform:none;letter-spacing:.01em}
+@container(max-width:490px){
+  .dv-answer .markdown-body table:has(td[data-field]){display:block}
+  .dv-answer .markdown-body table:has(td[data-field]) thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .dv-answer .markdown-body table:has(td[data-field]) :is(tbody,tr){display:block}
+  .dv-answer .markdown-body table:has(td[data-field]) tr{padding:12px 14px}
+  .dv-answer .markdown-body table td[data-field]{display:grid;grid-template-columns:minmax(76px,32%) minmax(0,1fr);gap:12px;align-items:start;padding:4px 0;font-size:14px;border:none}
+  .dv-answer .markdown-body td[data-field]:before{content:attr(data-field);font-size:12px;color:var(--text-2);font-weight:500;line-height:1.65}
+  .dv-answer .markdown-body td[data-field] .cell-content{min-width:0;overflow-wrap:anywhere}
+}
+
+.dv-workspace .dv-answer .sheet .fmt-item.lesson{grid-template-columns:auto minmax(0,1fr)}
+.dv-workspace .dv-answer .sheet .lesson-index{max-width:90px}
+
+/* Reply geometry depends on the available pane, including beside the code editor. */
+.dv-workspace .dv-answer{container:reply / inline-size;width:100%;min-width:0;max-width:100%;font-size:16px;line-height:1.68}
+.dv-answer :is(.markdown-body,.sheet,.report-body,.fmt-items,.comparison,.pair,.lead,.fmt-track,.sheet-scroll){min-width:0;max-width:100%;overflow-wrap:anywhere}
+.dv-answer .markdown-body :is(img,video,svg){max-width:100%}
+.dv-answer .markdown-body :is(p,li,td){word-break:normal;overflow-wrap:anywhere}
+.dv-answer .markdown-body pre{max-width:100%;overflow:auto}
+.dv-answer .markdown-body p{line-height:1.72}
+.dv-answer .markdown-body li+li{margin-top:.32em}
+.dv-workspace .dv-answer .sheet header.fmt-row{gap:14px;align-items:center;padding:5px 0 18px}
+.dv-workspace .dv-answer .sheet header strong{font-size:clamp(18px,3.5cqw,23px);line-height:1.3;letter-spacing:-.025em;text-wrap:pretty}
+.dv-answer .sheet .fmt-tools{flex:none;gap:3px;padding:2px;border:1px solid var(--border);border-radius:12px}
+.dv-answer .sheet header .fmt-btn{background:none;border-radius:8px;color:var(--text-2);min-width:32px;width:auto;padding:0 7px}
+.dv-answer .sheet header .fmt-btn:hover{background:var(--tint);color:var(--accent)}
+.dv-answer .sheet .fmt-search{margin:0 0 14px;background:transparent}
+.dv-answer .sheet .fmt-search input{flex:1}
+.dv-answer .sheet .fmt-item:not(.lesson) small{font-size:12px;color:var(--text-2);font-weight:550}
+.dv-answer .sheet[data-family=Picks] .fmt-items{grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px}
+.dv-answer .sheet[data-family=Picks] .fmt-item{border:1px solid var(--border);border-radius:16px;padding:17px;background:linear-gradient(145deg,var(--tint),transparent 55%)}
+.dv-answer .sheet[data-family=Picks] .fmt-item>b{font-size:17px;letter-spacing:-.015em}
+.dv-answer .sheet[data-family=Picks] .fmt-item>div{margin-top:11px;line-height:1.52}
+.dv-answer .sheet[data-family=Picks] .fmt-item small{color:var(--accent);margin-bottom:2px}
+.dv-answer .sheet .comparison{border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.dv-answer .sheet .comparison section{padding:16px 18px}
+.dv-answer .sheet .comparison section:first-child{border-top:none}
+.dv-answer .sheet .comparison section h3{font-size:14px;letter-spacing:0;margin:0 0 10px}
+.dv-answer .sheet .comparison .pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;font-size:15px}
+.dv-answer .sheet .comparison .pair>div{border:0;padding:0;line-height:1.55}
+.dv-answer .sheet .comparison .pair b{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:600;color:var(--text-2)}
+.dv-answer .sheet .comparison .pair b:before{content:"";width:8px;height:8px;flex:none;background:var(--accent);border-radius:50%}
+.dv-answer .sheet .comparison .pair>div+div b:before{background:#0da58a}
+.dv-answer .sheet .comparison .delta{padding:8px 12px;margin-top:12px;background:var(--soft);border-radius:10px;font-size:13px}
+.dv-answer .sheet .report-body article{padding:20px 0}
+.dv-answer .sheet .report-body h3{font-size:18px;text-wrap:pretty}
+.dv-answer .sheet .report-body .finding{padding-inline-start:13px;border-inline-start:2px solid var(--border);font-size:14px}
+.dv-answer .sheet .lesson .lesson-index{font-weight:600;border-radius:50%;padding:4px;min-width:32px;min-height:32px}
+.dv-answer .sheet .lesson .lesson-heading{align-items:baseline}
+.dv-answer .sheet .lesson p{line-height:1.65}
+.dv-answer .sheet .fmt-track progress{min-width:0}
+.dv-answer .sheet .fmt-check{align-items:flex-start}
+.dv-answer .sheet .fmt-check input{margin-top:3px}
+.dv-answer .sheet .fmt-item:not(.lesson)>div{min-width:0}
+.dv-answer .sheet .fmt-row>strong{overflow-wrap:anywhere}
+.dv-answer .sheet .sheet-scroll td span{min-width:0}
+.dv-answer .sheet .sheet-scroll tbody td{line-height:1.55}
+.dv-answer .sheet .event-list{padding-inline:6px}
+.dv-answer .sheet .event-list li{padding-inline-start:22px}
+.dv-answer .sheet .fmt-item.lesson .lesson-heading time{white-space:normal;max-width:100%}
+.dv-answer :is(button,input,summary):focus-visible,.files-desk :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@container reply (max-width:560px){
+ .dv-workspace .dv-answer .sheet header.fmt-row{gap:9px;padding-bottom:12px}
+ .dv-answer .sheet .sheet-scroll tbody tr{padding:10px 0}
+ .dv-answer .sheet .sheet-scroll tbody td{min-width:0;line-height:1.55;font-size:14px}
+ .dv-answer .sheet .sheet-scroll th button{min-height:31px}
+ .dv-answer .sheet .sheet-scroll thead tr{gap:0}
+ .dv-answer .sheet .sheet-scroll thead th{padding:3px 8px}
+ .dv-answer .sheet .comparison section{padding:14px}
+ .dv-answer .sheet .comparison .pair{gap:10px;font-size:14px}
+ .dv-answer .sheet .fmt-item:not(.lesson){max-width:100%}
+ .dv-answer .sheet[data-family=Schedule] .fmt-item:not(.lesson){grid-template-columns:minmax(0,1fr);gap:3px}
+ .dv-answer .sheet[data-family=Schedule] .fmt-item:not(.lesson)>b{color:var(--accent)}
+ .dv-answer .markdown-body table:not(:has(td[data-field])){table-layout:fixed;width:100%;min-width:0}
+ .dv-answer .markdown-body table:not(:has(td[data-field])) :is(th,td){min-width:0;padding:9px;white-space:normal}
+}
+@container reply (max-width:390px){
+ .dv-answer .sheet .lesson .lesson-heading{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+ .dv-answer .sheet .lesson .lesson-heading time{justify-self:start}
+ .dv-answer .sheet .lesson-heading strong{font-size:15px}
+ .dv-answer .sheet .comparison .pair{grid-template-columns:minmax(0,1fr)}
+ .dv-answer .sheet .comparison .pair>div{display:grid;grid-template-columns:minmax(62px,28%) minmax(0,1fr);align-items:baseline;gap:10px}
+ .dv-answer .sheet .comparison .pair>div b{margin:0}
+ .dv-answer .sheet .fmt-row{flex-wrap:wrap}
+ .dv-answer .sheet header.fmt-row>div:first-child{flex:1 1 155px}
+ .dv-answer .sheet .fmt-btn{min-height:34px}
+ .dv-answer .sheet .fmt-items{grid-template-columns:minmax(0,1fr)!important}
+ .dv-answer .sheet .fmt-item:not(.lesson){font-size:14px}
+ .dv-answer .markdown-body td[data-field]{grid-template-columns:minmax(0,30%) minmax(0,1fr)}
+}
+@container reply (max-width:300px){
+ .dv-answer .sheet .comparison .pair>div,.dv-answer .markdown-body td[data-field]{grid-template-columns:minmax(0,1fr);gap:3px}
+ .dv-answer .sheet .sheet-scroll tbody td{grid-template-columns:minmax(0,1fr)!important;gap:2px}
+}
+@container chat (max-width:440px){
+ .compose-wrap .files-open{font-size:12px;padding:6px;flex:none}
+ .compose-wrap .fmt-btn{min-width:30px}
+ .compose-wrap .fmt-menu{left:-60px;max-width:calc(100vw - 48px)}
+}
+
+/* Shared workspace typography and focus states */
+.dv-workspace{--ui-type:"Inter","Segoe UI",system-ui,sans-serif;--font-display:var(--ui-type);--font-sans:var(--ui-type);font-family:var(--ui-type);font-synthesis:none}
+.dv-workspace :is(.font-display,.font-sans,h1,h2,h3,h4,button,label,input,select,.author,.hero,.rail,.compose-wrap textarea,.topline,.markdown-body){font-family:var(--ui-type)}
+.dv-workspace :is(b,strong,h1,h2,h3,h4,.font-bold,.font-semibold){font-weight:600}
+.dv-workspace .topline{background:transparent;border:0;height:58px;gap:10px;padding-inline:clamp(12px,3cqw,26px)}
+.dv-workspace .topline strong{font-weight:600;letter-spacing:-.02em}
+.dv-workspace .topline button{min-height:38px;border-radius:12px}
+.dv-workspace .rail{padding:18px 14px 12px;background:color-mix(in srgb,var(--panel) 62%,var(--tint));color:var(--text-2);border-color:var(--border);gap:12px}
+.dv-workspace .rail .brand{color:var(--text);font-size:17px;font-weight:600;letter-spacing:-.03em}
+.dv-workspace .rail .new{background:#145ee4;color:#fff;min-height:43px;box-shadow:none;border-radius:13px;font-weight:600;justify-content:center}
+.dv-workspace .rail label{background:var(--panel);border-color:var(--border);border-radius:13px;padding:10px 12px}
+.dv-workspace .rail nav>div{border-radius:11px;margin-block:3px;min-height:38px}
+.dv-workspace .rail nav>div.selected{background:var(--panel);color:var(--accent);box-shadow:0 1px 5px #1139800c}
+.dv-workspace .rail nav button{font-size:14px}
+.dv-workspace .rail .account{border-color:var(--border)}
+.dv-workspace .welcome-canvas{background:radial-gradient(ellipse 55% 42% at 50% 47%,color-mix(in srgb,var(--tint) 62%,transparent),transparent)}
+.dv-workspace .hero h1{font-size:clamp(26px,4.6cqw,40px);letter-spacing:-.04em;font-weight:600;text-wrap:balance}
+.dv-workspace .hero img{border-radius:18px;width:58px;height:58px;padding:8px;box-shadow:0 6px 22px #245fc517}
+.dv-workspace .hero svg{opacity:.4}
+.dv-workspace .compose-wrap .chatbar-theme-hover{border-radius:23px;background:var(--panel);border:1px solid var(--border);box-shadow:0 6px 30px #132b610e,0 2px 6px #132b6106}
+.dv-workspace .compose-wrap .chatbar-theme-hover:focus-within{box-shadow:0 0 0 3px var(--tint),0 9px 35px #13458c0b;border-color:var(--accent)}
+.dv-workspace .compose-wrap textarea{line-height:1.55;font-weight:400}
+.dv-workspace .compose-wrap button{font-weight:500}
+.dv-workspace .author{font-weight:600;letter-spacing:-.015em}
+.dv-workspace .user-bubble{border-radius:19px 19px 5px 19px;line-height:1.6}
+.dv-workspace .dv-answer .markdown-body{font-size:clamp(15px,2.25cqw,16px)}
+.dv-workspace .dv-answer .markdown-body strong,.dv-workspace .dv-answer .sheet strong{color:var(--text);font-weight:600}
+.dv-workspace .dvx-block{box-shadow:none;padding:clamp(12px,3cqw,22px);margin-block:10px;border-radius:18px}
+.dv-workspace .dvx-block figcaption .font-display{font-size:17px}
+.dv-workspace .diagram-controls button{border-radius:10px;font:inherit;font-size:13px;padding:9px 12px}
+.dv-workspace .diagram-scroll{overscroll-behavior:contain;background:#fff}
+.dv-workspace .diagram-scroll img{display:block;padding:0;border:0;border-radius:0;box-shadow:none}
+.dv-workspace .diagram-scroll.zoomed img{max-width:none!important}
+.dv-workspace .practice{border:1px solid var(--border);border-radius:20px;padding:clamp(14px,3.3cqw,24px);background:var(--panel);line-height:1.5;color:var(--text);container:practice / inline-size;overflow-wrap:anywhere}
+.practice header,.practice footer,.quiz-end{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.practice header>svg{color:var(--accent)}
+.practice header strong{font-size:16px;letter-spacing:-.015em;flex:1;min-width:100px}
+.practice header span,.practice footer span,.practice small{color:var(--text-2);font-size:13px}
+.practice progress{display:block;width:100%;height:6px;border-radius:8px;overflow:hidden;margin:16px 0 22px;accent-color:var(--accent)}
+.practice progress::-webkit-progress-bar{background:var(--soft)}
+.practice progress::-webkit-progress-value{background:var(--accent)}
+.dv-workspace .practice h3{font-size:clamp(17px,3.3cqw,21px);line-height:1.45;margin:0 0 16px;letter-spacing:-.02em}
+.choices{display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.choices button{display:flex;align-items:center;gap:11px;text-align:left;border:1px solid var(--border);padding:12px;border-radius:13px;background:var(--surface);font-size:15px;min-height:56px;cursor:pointer;line-height:1.45;min-width:0;overflow-wrap:anywhere}
+.choices button span{display:grid;place-items:center;min-width:29px;height:29px;font-size:13px;color:var(--text-2);border-radius:9px;background:var(--panel);border:1px solid var(--border)}
+.choices button svg{flex:none;margin-left:auto}
+.choices button:disabled{cursor:default}
+.choices button:enabled:hover{border-color:var(--accent);background:var(--tint)}
+.choices button[data-grade=yes]{border-color:#12a079;background:#1aba8316}
+.choices button[data-grade=no]{border-color:#e35662;background:#fa406112}
+.practice .feedback{border-radius:12px;background:var(--soft);padding:14px;margin-top:12px;font-size:14px}
+.dv-workspace .practice .feedback p{margin:4px 0 0}
+.practice footer,.quiz-end{justify-content:space-between;margin-top:16px}
+.practice .next{background:#155fe3;color:#fff;padding:10px 16px;border-radius:12px;cursor:pointer;font-size:14px}
+.practice .next:disabled{background:var(--soft);color:var(--text-2);cursor:default}
+.quiz-end details{width:100%;border-top:1px solid var(--border);padding-block:8px}
+.quiz-end summary{cursor:pointer;font-weight:550}
+@container practice (max-width:490px){.choices{grid-template-columns:minmax(0,1fr)}.choices button{min-height:48px;font-size:14px;padding:10px}}
+.visual-source{min-width:0}
+.visual-source>a{display:block}
+.visual-source small{display:block;margin-top:6px;font-size:12px;color:var(--text-2);overflow-wrap:anywhere}
+.picture-grid .visual-source small a{border:0;background:none;color:var(--accent)}
+.picture-grid:has(.visual-source:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.picture-grid:has(.visual-source:only-child){grid-template-columns:minmax(0,380px)}
+@container chat (max-width:480px){.dv-workspace .topline{height:50px}.dv-workspace .compose-wrap .chatbar-theme-hover{border-radius:18px}.dv-workspace .hero{margin-bottom:18px}.dv-workspace .rail nav button{font-size:14px}}
+
+.photo-results ol{list-style:none;padding:0;margin:10px 0}
+.photo-results li{display:flex;gap:15px;align-items:flex-start;padding:15px 0;border-top:1px solid var(--border)}
+.photo-results img{width:clamp(70px,18cqw,112px);aspect-ratio:1;flex:none;object-fit:contain;border-radius:12px;background:var(--soft)}
+.photo-results li div{min-width:0;overflow-wrap:anywhere}
+.photo-results b{display:block;font-size:14px;color:var(--text)}
+.photo-results p{margin:4px 0 0;line-height:1.6;font-size:15px;color:var(--text-2);white-space:pre-wrap}
+@container reply (max-width:310px){.photo-results li{flex-direction:column;gap:6px}}
+
+.dv-workspace .dv-activity.thinking,
+.dv-workspace .dv-activity.thinking :is(button,ol,li,li[data-status=running]>div){
+ background:transparent; box-shadow:none; border:0;
+}
+.dv-workspace .dv-activity.thinking li[data-status=running]>div{margin:0;padding:0}
+.dv-workspace .dv-activity.thinking button b{font-size:13px;font-weight:550;overflow-wrap:anywhere}
+.dv-workspace .dv-activity.thinking button svg:last-child{transition:transform .2s}
+.dv-workspace .dv-activity.thinking button[aria-expanded=true] svg:last-child{transform:rotate(90deg)}
+.dv-activity .activity-note{margin:5px 0 9px 23px;font-size:13px;line-height:1.55;color:var(--text-2);overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+ .dv-activity[data-live=yes] button b{animation:move-label .28s ease-out both}
+ @keyframes move-label{from{opacity:.1;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+}
+.dv-workspace aside.rail{background:var(--soft);border-inline-end:1px solid var(--border);color:var(--text-2);gap:9px;padding:18px 14px 14px}
+.dv-workspace .rail .brand{color:var(--text);gap:10px;letter-spacing:-.35px;margin:0 5px 15px;font-size:16px}
+.dv-workspace .rail .new{border-radius:13px;background:var(--panel);border:1px solid var(--border);font-size:14px;font-weight:600;color:var(--text);justify-content:flex-start;padding:12px 14px}
+.dv-workspace .rail .new svg,.dv-workspace .rail nav>.selected svg{color:var(--accent)}
+.dv-workspace .rail label{padding:10px 13px;border:1px solid transparent;background:transparent;color:var(--text-2)}
+.dv-workspace .rail label:focus-within{background:var(--panel);border-color:var(--accent)}
+.dv-workspace .rail small{font-size:12px;letter-spacing:.02em;text-transform:none;color:var(--text-3);padding:12px 12px 2px}
+.dv-workspace .rail nav>div{border-radius:11px;margin-bottom:3px}
+.dv-workspace .rail nav>div>button:first-child{font-size:13.5px;gap:10px;min-height:39px}
+.dv-workspace .rail nav>div.selected{background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
+.dv-workspace .rail nav>div:not(.selected):hover,.dv-workspace .rail button:hover{background:var(--panel);color:var(--text)}
+.dv-workspace .rail .account-panel{background:var(--panel);border:1px solid var(--border);color:var(--text)}
+.dv-workspace .rail .account>button{color:var(--text)}
+.dv-workspace .photo-results li>a img{width:clamp(90px,20vw,180px);height:auto;max-height:190px;object-fit:contain;border-radius:10px}
+
+.dv-workspace .sheet[data-density=long] .fmt-items{grid-template-columns:minmax(0,1fr)}
+.dv-workspace .sheet[data-density=long] :is(.fmt-item,.report-body article,.pair>div){line-height:1.65;overflow-wrap:anywhere;min-width:0}
+.dv-workspace .sheet[data-density=compact] .report-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:10px}
+.dv-workspace .sheet[data-density=compact] .report-body article{border:1px solid var(--border);padding:14px;border-radius:14px;background:var(--panel)}
+.dv-workspace .sheet[data-density=compact] .report-body article h3{margin-top:0;font-size:14px}
+@media(max-width:570px){.dv-workspace .sheet .comparison .pair{grid-template-columns:minmax(0,1fr)}}

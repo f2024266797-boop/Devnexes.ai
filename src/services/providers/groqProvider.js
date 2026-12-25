@@ -11,7 +11,7 @@
  */
 
 import {
-  readEnv, readLocalStorage, writeLocalStorage, isRealKey, maskKey, createThinkFilter, stripThink
+  providerFetch, readEnv, readLocalStorage, writeLocalStorage, isRealKey, maskKey, createThinkFilter, stripThink
 } from './env.js';
 
 const SLOT_COUNT = 3;
@@ -267,7 +267,7 @@ async function executeGroqStream({ key, keyIndex, messages, model, maxTokens, te
   signal?.addEventListener('abort', onCallerAbort, { once: true });
 
   try {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const response = await providerFetch(key,model,'https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
@@ -294,6 +294,7 @@ async function executeGroqStream({ key, keyIndex, messages, model, maxTokens, te
     let buffer = '';
     let cleanSoFar = '';
     let emittedCleanLen = 0;
+    let finish='',doneFrame=false;
 
     const emit = () => {
       cleanSoFar = filter.full();
@@ -307,10 +308,12 @@ async function executeGroqStream({ key, keyIndex, messages, model, maxTokens, te
     const consumeLine = (line) => {
       if (!line.startsWith('data:')) return;
       const payload = line.slice(5).trim();
-      if (!payload || payload === '[DONE]') return;
+      if(payload==='[DONE]'){doneFrame=true;return}
+      if(!payload)return;
       try {
         const parsed = JSON.parse(payload);
         const choice = parsed.choices?.[0];
+        if(choice?.finish_reason)finish=choice.finish_reason;
         const delta = choice?.delta?.content || '';
         if (delta) {
           filter.push(delta);
@@ -333,6 +336,8 @@ async function executeGroqStream({ key, keyIndex, messages, model, maxTokens, te
     buffer += decoder.decode();
     if (buffer.trim()) consumeLine(buffer.trim());
 
+    if(finish==='length')throw new Error('Output cut short by the model. Please try again.');
+    if(!doneFrame&&!finish)throw new Error('Incomplete stream. Please try again.');
     const finalText = stripThink(filter.raw());
     if (finalText.length > emittedCleanLen) {
       onChunk?.(finalText.slice(emittedCleanLen), finalText);
@@ -361,7 +366,8 @@ export async function streamGroq({
 
   let currentModel = model || DEFAULT_GROQ_MODEL;
   let payload = [...messages];
-  let tokenBudget = maxTokens;
+  const hasImages=messages.some(m=>m.images?.length);
+  const tokenBudget = maxTokens;
   let lastError = null;
   const maxAttempts = Math.max(configured * 3, 6);
 
@@ -379,6 +385,8 @@ export async function streamGroq({
       if (signal?.aborted || error.name === 'AbortError') throw error;
       const status = error.status;
       const body = error.body || error.message || '';
+      // Never drop a vision request onto a text-only model.
+      if(hasImages&&status!==401&&status!==403)throw error;
       // Network failure / timeout is provider-wide, not key-specific: let the router fall back.
       if (!status) throw error;
 
@@ -387,7 +395,7 @@ export async function streamGroq({
         continue;
       }
       if (isOutputTokenLimit(body)) {
-        tokenBudget = Math.max(256, Math.floor((tokenBudget || 2048) * 0.5));
+        currentModel = nextModel(currentModel);
         markGroqKeyCooldown(index, body);
         continue;
       }
@@ -458,7 +466,7 @@ export async function groqJson({
     signal?.addEventListener('abort', onCallerAbort, { once: true });
 
     try {
-      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const response = await providerFetch(key,model,'https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
         body: JSON.stringify(body),

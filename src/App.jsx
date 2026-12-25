@@ -1,3 +1,14 @@
+import {readyNotice} from './services/codeTile';
+import {branch,readable,replyContext} from './services/chatActions';
+import {MessageActions} from './components/MessageActions';
+import './components/actionsNext.css';
+import {restored, saveWorkspace} from './services/localVault';
+import {resumeTask} from './services/contextLive.js';
+import {SentContent} from './components/Attachments';
+import {displayUser,attachmentTask,fileMeta} from './services/attachments';
+import './workspace.css';
+import './live.css';
+import './refine.css';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Sidebar from './components/Sidebar';
 import AgentTraceTree from './components/AgentTraceTree';
@@ -17,7 +28,7 @@ import { getSession, logout } from './services/auth';
 import { scopedKey } from './services/userStorage';
 import {
   AlertCircle,
-  BookOpen,
+  Code2,
   PanelLeftOpen,
   ArrowDown,
   X,
@@ -25,45 +36,14 @@ import {
   Check,
   RotateCcw,
   Pencil,
-  Globe,
-  Brain,
-  Code2
 } from 'lucide-react';
 
-const QUICK_CAPABILITIES = [
-  {
-    id: 'deepThink',
-    label: 'Deep Think',
-    icon: Brain,
-    description: 'Autonomous multi-step reasoning & planning'
-  },
-  {
-    id: 'googleSearch',
-    label: 'Google Search',
-    icon: Globe,
-    description: 'Real-time web knowledge grounding'
-  },
-  {
-    id: 'canvasCode',
-    label: 'Canvas Code',
-    icon: Code2,
-    description: 'Interactive live UI & code canvas'
-  }
-];
 
 const createInitialConversation = () => ({
   id: `conv-${Date.now()}`,
   title: 'New Chat',
   messages: []
 });
-
-const DYNAMIC_GREETINGS = [
-  "What can I build for you today?",
-  "How can I help you today?",
-  "Where should we start?",
-  "What are you working on?",
-  "Ready to build something amazing?"
-];
 
 function cleanCodeContent(code) {
   if (!code) return '';
@@ -73,20 +53,75 @@ function cleanCodeContent(code) {
     .trim();
 }
 
-function buildFollowUps(message) {
-  const steps = message.traceData?.steps || [];
-  const answer = message.content || steps.find(step => step.type === 'response')?.content || '';
-  const hasSources = steps.some(step => step.type === 'search' || step.type === 'research');
-  const hasCode = steps.some(step => step.type === 'code' || step.type === 'artifact');
-  const hasImage = steps.some(step => step.type === 'imagegen');
-  const suggestions = [];
-  if (hasCode) suggestions.push('Explain this code in simple words');
-  if (hasSources) suggestions.push('Summarize the sources');
-  if (hasImage) suggestions.push('Make another version');
-  if (answer.length > 1400) suggestions.push('Make it shorter');
-  if (!/[\u0600-\u06FF]/.test(answer)) suggestions.push('Roman Urdu mein samjhao');
-  suggestions.push('Give a concrete example');
-  return [...new Set(suggestions)].slice(0, 3);
+function visiblePrompt(text) {
+  return String(text||'').replace(/^\[Format: [a-z-]+\]\s*/i,'').replace(/^\/(?:google|search|canvas|code|think|fast)\s+/i,'');
+}
+
+function userText(message){
+  const {caption,files}=displayUser(message);
+  return [visiblePrompt(caption),...files.map(d=>d.name),message.image?message.imageName||'Image':''].filter(Boolean).join('\n');
+}
+
+function chatTitle(text) {
+  const title = visiblePrompt(text).trim().replace(/\s+/g,' ');
+  return title.length <= 60 ? title : (title.slice(0, 60).replace(/\s+\S*$/, '') || title.slice(0,60)) + '…';
+}
+
+function Waiting() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds(value => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <div role="status" className="flex gap-2 items-center text-sm text-blue-600 dark:text-blue-400">
+    <span className="animate-pulse">●</span>Preparing your answer · {seconds}s
+  </div>;
+}
+
+function hasAnswer(msg) {
+  return Boolean(msg.content?.trim() || msg.traceData?.steps?.some(step =>
+    (step.type === 'response' && step.content?.trim()) || step.clarification || step.type === 'clarification'));
+}
+
+function restoreChat(chat) {
+  return {...chat, messages: chat.messages.map(msg => {
+    if(msg.role==='user'){
+      const {caption,files}=displayUser(msg);
+      const expired=msg.image?.endsWith?.('...');
+      return {...msg,displayContent:caption,attachments:expired?[...files,{name:msg.imageName||'Image',kind:'image'}]:files,image:expired?null:msg.image};
+    }
+    if (msg.role !== 'assistant' || hasAnswer(msg)) return msg;
+    const steps = (msg.traceData?.steps || []).filter(step => step.type !== 'response')
+      .map(step => step.status === 'running' ? {...step, status:'error', isStreaming:false} : step);
+    const content = 'Response interrupted. Choose Regenerate to try again.';
+    return steps.length ? {...msg, traceData:{steps:[...steps,{type:'response',content}]}}
+      : {...msg, isTrace:false, content};
+  })};
+}
+
+
+function WelcomeHeading({name}) {
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const first = name?.trim().split(/\s+/)[0];
+  return <div className="welcome-heading">
+    <div className="welcome-copy">
+      <p>{greeting}{first && !first.includes('@') && first.length <= 22 ? ', '+first : ''}</p>
+      <h1>What can I help with<span>?</span></h1>
+    </div>
+    <svg className="welcome-art" aria-hidden="true" viewBox="0 0 240 110" fill="none">
+      <defs>
+        <linearGradient id="ribbon-sky" x1="0%" x2="100%" y1="65%" y2="35%">
+          <stop stopColor="currentColor" stopOpacity="0"/>
+          <stop offset=".38" stopColor="currentColor" stopOpacity=".44"/>
+          <stop offset=".78" stopColor="currentColor"/>
+          <stop offset="1" stopColor="currentColor" stopOpacity=".05"/>
+        </linearGradient>
+      </defs>
+      {Array.from({length:18},(_,i)=><path key={i} stroke="url(#ribbon-sky)" strokeWidth="1.15"
+        d={`M 0 ${84+i*.7} C 54 ${115-i*3.2} 65 ${6+i*2.9} 114 ${44+i*2.5} S 180 ${-3+i*2.3} 239 ${12+i*2.8}`}/>)}
+    </svg>
+  </div>;
 }
 
 export default function App() {
@@ -96,15 +131,14 @@ export default function App() {
 }
 
 function Workspace({ session }) {
-  const [greetingIndex, setGreetingIndex] = useState(() => Math.floor(Math.random() * DYNAMIC_GREETINGS.length));
-  const currentGreeting = DYNAMIC_GREETINGS[greetingIndex] || DYNAMIC_GREETINGS[0];
 
-  const [conversations, setConversations] = useState(() => {
+  const [allChats, setConversations] = useState(() => {
     try {
+      if(restored?.length)return restored.map(restoreChat);
       const saved = localStorage.getItem(scopedKey('devnexes_conversations'));
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(restoreChat);
       }
     } catch (e) {
       console.warn('Failed to load saved conversations:', e);
@@ -112,17 +146,19 @@ function Workspace({ session }) {
     return [createInitialConversation()];
   });
 
+  const conversations=React.useMemo(()=>allChats.filter(c=>!c.deleted),[allChats]);
   const [activeId, setActiveId] = useState(() => {
     const savedActive = localStorage.getItem(scopedKey('devnexes_active_id'));
     return savedActive || undefined;
   });
 
   const [selectedModel, setSelectedModel] = useState(() => {
-    return localStorage.getItem(scopedKey('devnexes_selected_model')) || AVAILABLE_MODELS[0].id;
+    const saved = localStorage.getItem(scopedKey('devnexes_selected_model'));
+    return AVAILABLE_MODELS.find(item => item.id === saved)?.id || AVAILABLE_MODELS[0].id;
   });
   const [availableModels, setAvailableModels] = useState(AVAILABLE_MODELS);
   const [providerStatus, setProviderStatus] = useState({
-    groq: false, gemini: false, search: false, ollama: false, cloud: false, available: false
+    groq:false, gemini:false, search:false, cloud:false, available:false
   });
   const [providersVersion, setProvidersVersion] = useState(0);
 
@@ -140,32 +176,24 @@ function Workspace({ session }) {
     const saved = localStorage.getItem(scopedKey('answerLength'));
     return ['short', 'balanced', 'detailed'].includes(saved) ? saved : 'balanced';
   });
-  const [dismissedCaps, setDismissedCaps] = useState([]);
   const [memories, setMemories] = useState(() => getMemories());
   const [isMemoryModalOpen, setIsMemoryModalOpen] = useState(false);
-  const [activeMobileCapIndex, setActiveMobileCapIndex] = useState(0);
-  const [isMobileFlowPaused, setIsMobileFlowPaused] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [reply,setReply]=useState(null);
+  const [pendingByChat,setPendingByChat]=useState({});
+  const pendingId=pendingByChat[activeId];
+  const hasPending=Object.keys(pendingByChat).length>0;
+  const isLoading = Boolean(pendingId);
 
-  const activeAvailableCaps = QUICK_CAPABILITIES.filter(cap => !dismissedCaps.includes(cap.id));
-
-  // Auto-flowing pill animation for mobile: flows right-to-left, pauses 1.2s at center, then advances to next
-  useEffect(() => {
-    if (isMobileFlowPaused || activeAvailableCaps.length <= 1) return;
-    const timer = setInterval(() => {
-      setActiveMobileCapIndex(prev => (prev + 1) % activeAvailableCaps.length);
-    }, 2200); // 1.2s center pause + transition time
-    return () => clearInterval(timer);
-  }, [isMobileFlowPaused, activeAvailableCaps.length]);
-
-  const handleDismissCapability = useCallback((id, e) => {
-    e.stopPropagation();
-    setDismissedCaps(prev => [...prev, id]);
-  }, []);
   const [previewModal, setPreviewModal] = useState({ isOpen: false, code: '', title: '' });
   const [idePanel, setIdePanel] = useState({ isOpen: false, code: '', title: '', language: '' });
   const [selectedImageModal, setSelectedImageModal] = useState({ isOpen: false, url: '' });
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 767px)');
+    const collapse = () => { if (mobile.matches) setIsSidebarCollapsed(true); };
+    mobile.addEventListener('change', collapse);
+    return () => mobile.removeEventListener('change', collapse);
+  }, []);
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [editingMsgId, setEditingMsgId] = useState(null);
   const [editingText, setEditingText] = useState('');
@@ -196,7 +224,7 @@ function Workspace({ session }) {
       .replace(/>/g, '&gt;');
     const sections = conversation.messages.map(message => {
       if (message.role === 'user') {
-        const text = escapeHtml(message.displayContent || message.content).replace(/\n/g, '<br>');
+        const text = escapeHtml(userText(message)).replace(/\n/g, '<br>');
         return `<section class="msg user"><h3>You</h3><p>${text}</p></section>`;
       }
       const response = message.content || message.traceData?.steps?.find(step => step.type === 'response')?.content || '';
@@ -223,13 +251,13 @@ function Workspace({ session }) {
 
   const handleAddMemory = useCallback(text => setMemories(addMemory(text)), []);
   const handleRemoveMemory = useCallback(index => setMemories(removeMemory(index)), []);
-  const handleClearMemories = useCallback(() => setMemories(clearMemories()), []);
+  const handleClearMemories = useCallback(() => {localStorage.removeItem(scopedKey('stylePreferences'));setMemories(clearMemories())}, []);
 
   const handleExportChat = useCallback(() => {
     const conversation = conversations.find(item => item.id === activeId);
     if (!conversation?.messages?.length) return;
     const body = conversation.messages.map(message => {
-      if (message.role === 'user') return `## You\n\n${message.content || ''}`;
+      if (message.role === 'user') return `## You\n\n${userText(message)}`;
       const response = message.content || message.traceData?.steps?.find(step => step.type === 'response')?.content || '';
       return `## Devnexes AI\n\n${dvxToReadableText(response)}`;
     }).join('\n\n');
@@ -253,7 +281,7 @@ function Workspace({ session }) {
 
   const handleStartEdit = useCallback((msg) => {
     setEditingMsgId(msg.id);
-    setEditingText(msg.content);
+    setEditingText(visiblePrompt(displayUser(msg).caption));
   }, []);
 
   const handleCancelEdit = useCallback(() => {
@@ -262,28 +290,23 @@ function Workspace({ session }) {
   }, []);
 
   const chatContainerRef = useRef(null);
-  const messagesEndRef = useRef(null);
-  const isAutoScrollLocked = useRef(true);
 
   const conversationsRef = useRef(conversations);
   const activeIdRef = useRef(activeId);
   const selectedModelRef = useRef(selectedModel);
   const selectedProviderRef = useRef('auto');
   const agentTraceModeRef = useRef(agentTraceMode);
-  const isLoadingRef = useRef(isLoading);
-  const generationAbortRef = useRef(null);
+  const generations = useRef(new Map());
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     conversationsRef.current = conversations;
     activeIdRef.current = activeId;
     selectedModelRef.current = selectedModel;
     selectedProviderRef.current = availableModels.find(model => model.id === selectedModel)?.provider || 'auto';
     agentTraceModeRef.current = agentTraceMode;
-    isLoadingRef.current = isLoading;
+
   });
 
-  // Model selector = cloud models (Groq + Gemini) followed by installed local Ollama
-  // models, plus live provider status for the API Keys panel and sidebar badge.
   useEffect(() => {
     const controller = new AbortController();
     getModelCatalogWithStatus({ signal: controller.signal })
@@ -307,16 +330,26 @@ function Workspace({ session }) {
     }
   }, [conversations, activeId]);
 
+  const [syncWarning,setSyncWarning]=useState(false);
+  useEffect(()=>{
+    const warn=()=>setSyncWarning(true);
+    window.addEventListener('workspace-warning',warn);
+    return ()=>window.removeEventListener('workspace-warning',warn);
+  },[]);
+  useEffect(()=>{
+    if(!hasPending)saveWorkspace(allChats);
+  },[allChats,hasPending]);
+
   // Safe LocalStorage Persistence with Quota Safety & Base64 Compression
   useEffect(() => {
     try {
       // Create a lightweight sanitized copy of conversations for storage
-      const sanitized = conversations.slice(0, 20).map(conv => ({
+      const sanitized = allChats.slice(0, 20).map(conv => ({
         ...conv,
         messages: conv.messages.slice(-30).map(msg => {
-          // If image is a huge data URL (> 50KB), compress reference or keep lightweight thumbnail
+          // Keep metadata instead of a broken, truncated data URL for large images
           if (msg.image && typeof msg.image === 'string' && msg.image.length > 50000) {
-            return { ...msg, image: msg.image.slice(0, 50000) + '...' };
+            return { ...msg, image:null,attachments:[...(msg.attachments||[]),{name:msg.imageName||'Image',kind:'image'}] };
           }
           return msg;
         })
@@ -326,16 +359,16 @@ function Workspace({ session }) {
       console.warn('LocalStorage quota limit reached. Pruning oldest conversation:', e);
       try {
         // Fallback: save only active and last 3 conversations without images
-        const minimal = conversations.slice(0, 5).map(c => ({
+        const minimal = allChats.slice(0, 5).map(c => ({
           ...c,
-          messages: c.messages.slice(-15).map(m => ({ ...m, image: null }))
+          messages: c.messages.slice(-15).map(m => m.image ? {...m,image:null,attachments:[...(m.attachments||[]),{name:m.imageName||'Image',kind:'image'}]} : m)
         }));
         localStorage.setItem(scopedKey('devnexes_conversations'), JSON.stringify(minimal));
       } catch (err) {
         console.error('Failed to save minimal conversations:', err);
       }
     }
-  }, [conversations]);
+  }, [allChats]);
 
   // Persist activeId to localStorage
   useEffect(() => {
@@ -362,91 +395,78 @@ function Workspace({ session }) {
     }
   }, [isDarkMode]);
 
-  const [showScrollBottom, setShowScrollBottom] = useState(false);
-
-  // Handle user scroll detection: reveals scroll-to-bottom arrow when user scrolls up
-  const handleChatScroll = useCallback(() => {
-    if (!chatContainerRef.current) return;
-    const { scrollTop, scrollHeight, clientHeight } = chatContainerRef.current;
-    const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
-    // Auto-scroll stays enabled only if user is within 80px of bottom
-    const isNearBottom = distanceFromBottom < 80;
-    isAutoScrollLocked.current = isNearBottom;
-    setShowScrollBottom(distanceFromBottom > 90);
-  }, []);
-
-  const scrollToBottom = useCallback((smooth = true) => {
-    if (chatContainerRef.current) {
-      if (smooth) {
-        chatContainerRef.current.scrollTo({
-          top: chatContainerRef.current.scrollHeight,
-          behavior: 'smooth'
-        });
-      } else {
-        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-      }
-      setShowScrollBottom(false);
-      isAutoScrollLocked.current = true;
-    }
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' });
-    }
-  }, []);
-
-  const scrollToBottomInstant = useCallback(() => {
-    if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-    }
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'auto', block: 'end' });
-    }
-  }, []);
-
-  // Bulletproof live Auto-scroll: tracks all DOM height expansions (streaming tokens, steps reveal)
-  useEffect(() => {
-    if (!chatContainerRef.current) return;
-    const container = chatContainerRef.current;
-    
-    const resizeObserver = new ResizeObserver(() => {
-      if (isAutoScrollLocked.current) {
-        container.scrollTop = container.scrollHeight;
-      }
-    });
-
-    const innerDiv = container.querySelector('.messages-wrapper') || container.firstElementChild;
-    if (innerDiv) {
-      resizeObserver.observe(innerDiv);
-    }
-
-    return () => resizeObserver.disconnect();
-  }, [activeId, conversations.length]);
-
-  // Secondary reactive autoscroll on state updates & streaming
-  useEffect(() => {
-    if (!chatContainerRef.current) return;
-    const container = chatContainerRef.current;
-    if (isAutoScrollLocked.current) {
-      container.scrollTop = container.scrollHeight;
-    }
-  }, [conversations, isLoading]);
-
+  const [turnVersion, setTurnVersion] = useState(0);
+  const [jump, setJump] = useState('');
   const activeConv = conversations.find(c => c.id === activeId) || conversations[0];
+  const promptId = activeConv?.messages.findLast(m=>m.role==='user')?.id;
+  const promptRef = useRef(null);
+  const commandY = useRef(0);
 
+  const handleChatScroll = useCallback(() => {
+    const box = chatContainerRef.current;
+    if (!box || !promptRef.current) return;
+    const below = box.scrollHeight - box.scrollTop - box.clientHeight;
+    const above = box.scrollTop - commandY.current;
+    setJump(above < -56 ? 'prompt' : below > 70 ? 'end' : above > 80 ? 'back' : '');
+  }, []);
+
+  // Reserve one viewport for the latest turn. Its reply fills that space as it streams.
+  React.useLayoutEffect(() => {
+    const box = chatContainerRef.current;
+    const prompt = promptRef.current;
+    if (!box || !prompt) {
+      setJump('');
+      return;
+    }
+    const list = prompt.parentElement;
+    const measure = (initial=false) => {
+      const pinned = Math.abs(box.scrollTop-commandY.current)<2;
+      const inset = parseFloat(getComputedStyle(list).paddingTop);
+      const y = Math.max(0, prompt.offsetTop-inset);
+      const minHeight = Math.ceil(y+box.clientHeight)+'px';
+      if(list.style.minHeight!==minHeight)list.style.minHeight=minHeight;
+      commandY.current = y;
+      if(initial || (pinned && Math.abs(box.scrollTop-y)>1))box.scrollTo({top:y,behavior:'instant'});
+      handleChatScroll();
+    };
+    measure(true);
+    const observer = new ResizeObserver(()=>measure());
+    observer.observe(box);
+    observer.observe(list);
+    observer.observe(prompt);
+    return ()=>observer.disconnect();
+  }, [activeId, promptId, turnVersion, handleChatScroll]);
+
+  const jumpToTurn = () => {
+    const box=chatContainerRef.current;
+    if(box)box.scrollTo({
+      top:jump==='end'?box.scrollHeight:commandY.current,
+      behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+    });
+  };
+
+  useEffect(() => {
+    const chat = conversationsRef.current.find(item => item.id === activeId);
+    const artifact = chat?.messages.slice().reverse().flatMap(msg => msg.traceData?.steps || []).find(step => step.code);
+    setIdePanel({isOpen:Boolean(artifact), code:artifact?.code || '', title:artifact?.title || '', language:artifact?.language || ''});
+  }, [activeId]);
   const handleSelectConv = useCallback((id) => setActiveId(id), []);
 
   const handleNewChat = useCallback(() => {
-    const newConv = createInitialConversation();
-    setConversations(prev => [newConv, ...prev]);
-    setActiveId(newConv.id);
-    setGreetingIndex(prev => (prev + 1) % DYNAMIC_GREETINGS.length);
+    setReply(null);
+    const fresh=createInitialConversation();
+    setEditingMsgId(null);
+    setEditingText('');
+    setConversations(prev=>[fresh,...prev.filter(c=>c.deleted||c.messages.length)]);
+    setActiveId(fresh.id);
+    requestAnimationFrame(()=>document.querySelector('.welcome-canvas textarea')?.focus({preventScroll:true}));
+    setIsWebSearchActive(false); setIsCanvasCodeActive(false); setAgentTraceMode(false);
   }, []);
 
   const handleDeleteConv = useCallback((id) => {
     setConversations(prev => {
-      if (prev.length <= 1) return prev;
-      const remaining = prev.filter(c => c.id !== id);
-      if (activeIdRef.current === id) setActiveId(remaining[0].id);
-      return remaining;
+      const chats=prev.map(c=>c.id===id?{...c,deleted:true}:c);
+      return chats.some(c=>!c.deleted)?chats:[createInitialConversation(),...chats];
     });
   }, []);
 
@@ -470,25 +490,34 @@ function Workspace({ session }) {
     setAgentTraceMode(prev => !prev);
   }, []);
 
-  const executeGeneration = useCallback(async (promptToSend, userImage, historyBefore, assistantMsgId, convId) => {
-    setIsLoading(true);
+  const executeGeneration = useCallback(async (promptToSend, userImage, historyBefore, assistantMsgId, convId, attachments=[]) => {
+    setTurnVersion(v=>v+1);
+    setPendingByChat(prev=>({...prev,[convId]:assistantMsgId}));
     const controller = new AbortController();
-    generationAbortRef.current = controller;
+    generations.current.set(convId,controller);
 
-    const hasInlineGoogle = /\/(google|search)\b/i.test(promptToSend);
-    const hasInlineCanvas = /\/(canvas|code|artifact)\b/i.test(promptToSend);
+    const hasInlineGoogle = /^\s*\/(google|search)\b/i.test(promptToSend);
+    const hasInlineCanvas = /^\s*\/(canvas|code|artifact)\b/i.test(promptToSend);
     const effectiveWebSearch = isWebSearchActive || hasInlineGoogle;
     const effectiveCanvasCode = isCanvasCodeActive || hasInlineCanvas;
-    const cleanPrompt = promptToSend.replace(/\/(google|search|canvas|code|artifact|think|deep|deepthink|fast|fastchat)\b/gi, '').replace(/\s{2,}/g, ' ').trim();
-    let hasCode = false;
+    if (isCanvasCodeActive) setIsCanvasCodeActive(false);
+    const cleanPrompt = promptToSend.replace(/^\s*\/(google|search|canvas|code|artifact|think|deep|deepthink|fast|fastchat)\b\s*/i, '').trim();
+    let opened = false;
+    let lastSteps = [];
     let queuedUpdate = null;
     let animationFrame = null;
 
     const applyUpdate = ({ steps, isDirect }) => {
       const artifact = steps.find(step => step.type === 'code' || step.type === 'artifact');
-      if (artifact?.code?.trim()) {
-        hasCode = true;
-        setIdePanel(previous => ({ ...previous, code: cleanCodeContent(artifact.code) || artifact.code, title: artifact.title || previous.title, language: artifact.language || previous.language }));
+      lastSteps = steps;
+      if (artifact && activeIdRef.current === convId) {
+        const openNow = !opened;
+        opened = true;
+        if (openNow && window.innerWidth >= 768) setIsSidebarCollapsed(true);
+        setIdePanel(previous => ({
+          isOpen:openNow || previous.isOpen, code:cleanCodeContent(artifact.code),
+          title:artifact.title || 'Code Canvas', language:artifact.language, writing:artifact.status === 'running'
+        }));
       }
       setConversations(previous => previous.map(conversation => conversation.id !== convId ? conversation : {
         ...conversation,
@@ -497,10 +526,20 @@ function Workspace({ session }) {
           : { ...message, isTrace: true, traceData: { steps } })
       }));
     };
+    let phaseKey;
     const publishSteps = (steps, isDirect) => {
       // The response remains token-by-token from the model, while React work is
       // coalesced to one paint frame so long answers do not make the UI lag.
       queuedUpdate = { steps: steps.map(step => ({ ...step, results: step.results ? [...step.results] : step.results })), isDirect };
+      const key=steps.map(s=>s.id+'|'+s.type+'|'+s.status).join('/');
+      if(key!==phaseKey){
+        phaseKey=key;
+        if(animationFrame!==null)cancelAnimationFrame(animationFrame);
+        animationFrame=null;
+        applyUpdate(queuedUpdate);
+        queuedUpdate=null;
+        return;
+      }
       if (animationFrame !== null) return;
       animationFrame = requestAnimationFrame(() => {
         animationFrame = null;
@@ -515,56 +554,95 @@ function Workspace({ session }) {
         userImage,
         model: selectedModelRef.current,
         provider: selectedProviderRef.current,
-        messagesHistory: historyBefore,
+        messagesHistory: historyBefore,attachments,
         forceWebSearch: effectiveWebSearch,
         forceCanvasCode: effectiveCanvasCode,
         answerLength,
         memories,
-        deepThink: agentTraceMode,
+        deepThink: agentTraceMode || /^\s*\/(think|deep)\b/i.test(promptToSend),
         signal: controller.signal,
         onStepUpdate: publishSteps,
         onError: error => { if (error.name !== 'AbortError') console.error(error); }
       });
       if (queuedUpdate) applyUpdate(queuedUpdate);
-      if (hasCode || effectiveCanvasCode) setIdePanel(previous => ({ ...previous, isOpen: true }));
     } catch (error) {
-      if (error.name !== 'AbortError') {
-        applyUpdate({ steps: [{ type: 'response', content: `Model error: ${error.message}` }], isDirect: true });
-      }
+      const content = controller.signal.aborted ? 'Generation stopped. You can regenerate this reply.' : 'Model error: ' + error.message;
+      const previous=queuedUpdate?.steps||lastSteps||[];
+      const steps=previous.filter(s=>s.type!=='response').map(s=>s.status==='running'?{...s,status:controller.signal.aborted?'stopped':'error',incomplete:true,isStreaming:false}:s);
+      applyUpdate({steps:[...steps,{type:'response',content}],isDirect:!steps.length});
     } finally {
       if (animationFrame !== null) cancelAnimationFrame(animationFrame);
-      generationAbortRef.current = null;
-      setIsLoading(false);
+      if(generations.current.get(convId)===controller){
+        generations.current.delete(convId);
+        setPendingByChat(prev=>{
+          const next={...prev};
+          delete next[convId];
+          return next;
+        });
+      }
     }
   }, [isWebSearchActive, isCanvasCodeActive, answerLength, memories, agentTraceMode]);
 
-  const handleStopGeneration = useCallback(() => generationAbortRef.current?.abort(), []);
+  const handleStopGeneration = useCallback(() => generations.current.get(activeIdRef.current)?.abort(), []);
 
-  const handleSendMessage = useCallback(async (userText, userImage = null, userDocuments = []) => {
+
+  const [selection,setSelection]=useState(null);
+  const [jumpTarget,setJumpTarget]=useState(null);
+  useEffect(()=>{setSelection(null);setReply(null)},[activeId]);
+  useEffect(()=>{
+    if(!jumpTarget||jumpTarget.chat!==activeId)return;
+    const id=requestAnimationFrame(()=>{
+      const node=document.getElementById('message-'+jumpTarget.message);
+      if(node){
+        node.scrollIntoView({block:'start'});
+        if(!matchMedia('(prefers-reduced-motion: reduce)').matches)node.animate([{backgroundColor:'var(--accent-soft)'},{backgroundColor:'transparent'}],{duration:1000});
+      }
+      setJumpTarget(null);
+    });
+    return ()=>cancelAnimationFrame(id);
+  },[jumpTarget,activeId]);
+  function quote(message,selected){
+    setReply({id:message.id,text:(selected||readable(message)).slice(0,10000)});
+    setSelection(null);
+    requestAnimationFrame(()=>document.querySelector('.compose-wrap textarea')?.focus({preventScroll:true}));
+  }
+  function selectText(e){
+    const target=e.currentTarget;
+    requestAnimationFrame(()=>{
+      const s=window.getSelection();
+      if(!s?.rangeCount||s.isCollapsed||!target.contains(s.anchorNode)||!target.contains(s.focusNode))return setSelection(null);
+      const text=s.toString().trim();
+      if(!text||text.length>6000)return setSelection(null);
+      const rect=s.getRangeAt(0).getBoundingClientRect();
+      setSelection({id:target.dataset.message,text,top:Math.max(8,rect.top-45),left:Math.max(8,Math.min(rect.left,window.innerWidth-192))});
+    });
+  }
+  function fork(message){
+    const copy=branch(activeConv,message.id);
+    setConversations(prev=>[copy,...prev]);
+    setActiveId(copy.id);
+    setEditingMsgId(null);
+    requestAnimationFrame(()=>document.querySelector('.compose-wrap textarea')?.focus({preventScroll:true}));
+  }
+  function bookmark(id){
+    setConversations(prev=>prev.map(c=>c.id===activeId?{...c,messages:c.messages.map(m=>m.id===id?{...m,saved:!m.saved}:m)}:c));
+  }
+  const handleSendMessage = useCallback(async (userText, userImage = null, userDocuments = [], imageName, explicitReply=null) => {
     const documents = Array.isArray(userDocuments) ? userDocuments : [];
-    if ((!userText?.trim() && !userImage && !documents.length) || isLoadingRef.current) return;
+    if ((!userText?.trim() && !userImage && !documents.length) || generations.current.has(activeIdRef.current)) return;
 
-    const promptToSend = userText?.trim() || (documents.length
-      ? 'Summarize the attached document(s) and extract the key points.'
-      : 'Please analyze this screenshot / image in full detail.');
+    const displayText=userText?.trim()||'';
+    const promptToSend=displayText||attachmentTask(documents);
+    const editAttachment=documents.length===1&&/\b(edit|rename|replace|modify|update|change|badlo|badal|tabdeel|naam badal|zip)\b/i.test(promptToSend);
     const documentContext = documents
-      .map(document => `\n\n${wrapUntrusted(document.text, { source: `document ${document.name} (${document.kind})`, max: 24000 })}`)
+      .map(document => `\n\n${wrapUntrusted(editAttachment&&document.id&&!['zip','folder'].includes(document.kind)?'Bundle '+document.id+'\n'+document.name+'\n'+document.text:document.text, { source: `document ${document.name} (${document.kind})`, max: 24000 })}`)
       .join('');
-    const pipelinePrompt = `${promptToSend}${documentContext}`;
-    const displayText = documents.length
-      ? `${promptToSend}\n\n${documents.map(document => `📎 ${document.name}`).join('\n')}`
-      : promptToSend;
+    const reference=explicitReply||reply;
+    const pipelinePrompt=promptToSend+replyContext(reference)+documentContext;
+    setReply(null);setSelection(null);
 
     const remembered = detectMemory(promptToSend);
     if (remembered) setMemories(addMemory(remembered));
-
-    // Instant auto-scroll to bottom on message submission across frames
-    isAutoScrollLocked.current = true;
-    setShowScrollBottom(false);
-    scrollToBottomInstant();
-    setTimeout(scrollToBottomInstant, 30);
-    setTimeout(scrollToBottomInstant, 100);
-    setTimeout(scrollToBottomInstant, 250);
 
     const convId = activeIdRef.current;
     const userMsgId = `user-${Date.now()}`;
@@ -572,6 +650,14 @@ function Workspace({ session }) {
 
     const currentConv = conversationsRef.current.find(c => c.id === convId);
     const historyBeforeSend = currentConv ? currentConv.messages : [];
+
+    const resumed=!reference&&!userImage&&!documents.length&&resumeTask(historyBeforeSend,displayText);
+    if(resumed){
+      const {user,assistant,history}=resumed;
+      setConversations(prev=>prev.map(c=>c.id===convId?{...c,messages:[...history,user,assistant]}:c));
+      await executeGeneration(user.content,user.image,history,assistant.id,convId,user.attachments);
+      return;
+    }
 
     // Add user message with image attached if present
     setConversations(prev => prev.map(c => {
@@ -583,21 +669,21 @@ function Workspace({ session }) {
             ? 'Image Analysis'
             : documents.length
               ? (documents.length > 1 ? `${documents.length} documents` : documents[0].name.slice(0, 32))
-              : promptToSend.slice(0, 32))
+              : chatTitle(promptToSend))
           : c.title,
         messages: [
           ...c.messages,
-          { id: userMsgId, role: 'user', content: pipelinePrompt, displayContent: displayText, image: userImage },
+          { id: userMsgId, role: 'user', reply:reference, content: pipelinePrompt, displayContent: displayText, attachments:documents.map(fileMeta),imageName,image: userImage },
           { id: assistantMsgId, role: 'assistant', isTrace: true, content: '', traceData: { steps: [] } }
         ]
       };
     }));
 
-    await executeGeneration(pipelinePrompt, userImage, historyBeforeSend, assistantMsgId, convId);
-  }, [executeGeneration, scrollToBottomInstant]);
+    await executeGeneration(pipelinePrompt, userImage, historyBeforeSend, assistantMsgId, convId,documents.map(fileMeta));
+  }, [executeGeneration,reply]);
 
   const handleSaveEdit = useCallback(async (msgId, newContent, userImage = null) => {
-    if (!newContent?.trim() || isLoadingRef.current) return;
+    if (!newContent?.trim() || generations.current.has(activeIdRef.current)) return;
     setEditingMsgId(null);
 
     const convId = activeIdRef.current;
@@ -609,14 +695,17 @@ function Workspace({ session }) {
 
     const promptToSend = newContent.trim();
     const historyBefore = currentConv.messages.slice(0, msgIndex);
-    const updatedUserMsg = { ...currentConv.messages[msgIndex], content: promptToSend };
+    const old = currentConv.messages[msgIndex];
+    const prefix=old.content.match(/^(?:\[Format: [a-z-]+\]|\/(?:google|search|canvas|code|think|fast))\s+/i)?.[0]||'';
+    const documents=old.content.indexOf('\n\n[UNTRUSTED ');
+    const updatedUserMsg = {...old, content:prefix+promptToSend+(documents<0?'':old.content.slice(documents)), displayContent:promptToSend};
     const assistantMsgId = `asst-${Date.now()}`;
 
     setConversations(prev => prev.map(c => {
       if (c.id !== convId) return c;
       return {
         ...c,
-        title: msgIndex === 0 ? (userImage ? 'Image Analysis' : promptToSend.slice(0, 32)) : c.title,
+          title: msgIndex === 0 ? (userImage ? 'Image Analysis' : chatTitle(promptToSend)) : c.title,
         messages: [
           ...historyBefore,
           updatedUserMsg,
@@ -625,11 +714,11 @@ function Workspace({ session }) {
       };
     }));
 
-    await executeGeneration(promptToSend, userImage, historyBefore, assistantMsgId, convId);
+    await executeGeneration(updatedUserMsg.content, userImage, historyBefore, assistantMsgId, convId,updatedUserMsg.attachments);
   }, [executeGeneration]);
 
   const handleRegenerateFromAssistant = useCallback(async (asstMsgId) => {
-    if (isLoadingRef.current) return;
+    if (generations.current.has(activeIdRef.current)) return;
 
     const convId = activeIdRef.current;
     const currentConv = conversationsRef.current.find(c => c.id === convId);
@@ -656,11 +745,12 @@ function Workspace({ session }) {
       };
     }));
 
-    await executeGeneration(prevUserMsg.content, prevUserMsg.image, historyBefore, assistantMsgId, convId);
+    await executeGeneration(prevUserMsg.content, prevUserMsg.image, historyBefore, assistantMsgId, convId,prevUserMsg.attachments);
   }, [executeGeneration]);
 
   return (
-    <div className={`flex h-[100dvh] max-h-[100dvh] w-full max-w-full font-sans overflow-hidden ${isDarkMode ? 'bg-[var(--surface)] text-ink-100' : 'bg-[var(--surface)] text-ink-900'}`}>
+    <div className={`dv-workspace flex h-[100dvh] max-h-[100dvh] w-full max-w-full font-sans overflow-hidden ${isDarkMode ? 'bg-[var(--surface)] text-ink-100' : 'bg-[var(--surface)] text-ink-900'}`}>
+      {syncWarning&&<button role="alert" className="fixed top-2 inset-x-5 z-50 bg-amber-100 text-black p-3" onClick={()=>setSyncWarning(false)}>Could not save all files locally. Export before leaving.</button>}
 
       {/* Sidebar */}
       <Sidebar
@@ -669,6 +759,11 @@ function Workspace({ session }) {
         onSelectConv={handleSelectConv}
         onNewChat={handleNewChat}
         onDeleteConv={handleDeleteConv}
+        removed={allChats.filter(c=>c.deleted)}
+        onRestore={id=>{setConversations(prev=>prev.map(c=>c.id===id?{...c,deleted:false}:c));setActiveId(id)}}
+        onPurge={id=>setConversations(prev=>prev.filter(c=>c.id!==id))}
+        onRename={(id,title)=>setConversations(prev=>prev.map(c=>c.id===id?{...c,title}:c))}
+        onBookmark={(chat,message)=>{setActiveId(chat);setJumpTarget({chat,message})}}
         hasApiKey={hasApiKey}
         onOpenApiKeyModal={handleOpenApiKeyModal}
         isDarkMode={isDarkMode}
@@ -690,26 +785,20 @@ function Workspace({ session }) {
         <main className={`flex-1 flex flex-col h-full overflow-hidden min-w-0 w-full max-w-full relative border-r ${isDarkMode ? 'border-ink-800/60' : 'border-ink-200'}`}>
 
           {/* Header (Fully Transparent & Borderless Header Bar) */}
-          <header className="h-11 sm:h-12 px-2.5 sm:px-4 flex items-center justify-between shrink-0 z-10 bg-transparent transition-all duration-300 relative select-none">
-            {/* Left: Mobile sidebar toggle + Conversation title */}
-            <div className="flex items-center space-x-2 truncate pr-2">
-              <button
-                onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-                className={`p-1.5 rounded-lg text-ink-500 hover:text-ink-800 dark:text-ink-300 dark:hover:text-ink-50 hover:bg-ink-100 dark:hover:bg-ink-800/80 transition-colors cursor-pointer ${isSidebarCollapsed ? 'flex' : 'flex md:hidden'}`}
-                title="Toggle Sidebar"
-              >
-                <PanelLeftOpen size={16} />
-              </button>
+          <header className="topline">
+            {isSidebarCollapsed&&<button onClick={()=>setIsSidebarCollapsed(false)} title="Open sidebar" aria-label="Open sidebar"><PanelLeftOpen size={18}/></button>}
+            <strong>{activeConv?.messages.length?activeConv.title:isSidebarCollapsed?'Devnexes AI':''}</strong>
 
-              {activeConv && activeConv.messages.length > 0 && (
-                <span className={`text-xs sm:text-[13px] font-medium truncate max-w-[200px] sm:max-w-xs md:max-w-lg ${isDarkMode ? 'text-ink-100' : 'text-ink-800'}`}>
-                  {activeConv.title || 'New Chat'}
-                </span>
-              )}
-            </div>
-
-            {/* Right actions */}
             <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
+              {jump&&promptId&&(
+                <button type="button" className="chat-jump" data-jump={jump}
+                  onClick={jumpToTurn}
+                  aria-label={jump==='end'?'Jump to end of reply':'Jump to latest prompt'}
+                  title={jump==='end'?'Jump to end of reply':'Jump to latest prompt'}>
+                  <ArrowDown size={15}/>
+                  <span>{jump==='end'?'Latest':jump==='back'?'Back to prompt':'Latest prompt'}</span>
+                </button>
+              )}
               {!hasApiKey && (
                 <button
                   onClick={() => setIsApiKeyModalOpen(true)}
@@ -732,28 +821,35 @@ function Workspace({ session }) {
                 }`}
                 title={idePanel.isOpen ? "Close Code Canvas" : "Open Code Canvas"}
               >
-                <BookOpen size={15} />
+                <Code2 size={17}/><span>Code</span>
               </button>
             </div>
           </header>
 
-          {/* Chat scroll area */}
+          {selection&&!isLoading&&<div className="selection-tools" style={{left:selection.left,top:selection.top}} onPointerDown={e=>e.preventDefault()}>
+            <button onClick={()=>handleSendMessage('Explain this',null,[],null,selection)}>Explain</button>
+            <button onClick={()=>quote(selection,selection.text)}>Reply</button>
+            <button aria-label="Close" onClick={()=>setSelection(null)}>×</button>
+          </div>}
+          <div className="chat-viewport" onPointerDown={()=>setSelection(null)}>
           <div
             ref={chatContainerRef}
-            onScroll={handleChatScroll}
+            onScroll={()=>{handleChatScroll();setSelection(null)}}
             className="flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar flex flex-col w-full max-w-full"
           >
             {activeConv && activeConv.messages.length > 0 ? (
-              <div className="messages-wrapper max-w-3xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6 overflow-x-hidden">
+              <div className="messages-wrapper shrink-0 max-w-3xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6 overflow-x-hidden">
                 {activeConv.messages.map((msg) => (
-                  <div key={msg.id} className="animate-bubble-in w-full max-w-full overflow-hidden">
+                  <div key={activeId+'-'+msg.id} id={'message-'+msg.id} data-sender={msg.role} ref={msg.id===promptId?promptRef:null} className="animate-bubble-in w-full max-w-full overflow-hidden">
 
                     {msg.role === 'user' ? (
                       /* User message — right aligned reference bubble or inline edit */
                       <div className="flex flex-col items-end w-full max-w-full space-y-1.5">
+                        {msg.reply&&<button className="reply-origin" title="Go to original message" onClick={()=>setJumpTarget({chat:activeId,message:msg.reply.id})}>↳ {msg.reply.text.slice(0,160)}</button>}
+                        {editingMsgId===msg.id&&<SentContent files={msg.attachments}/>}
                         {editingMsgId === msg.id ? (
                           /* Inline Edit Form */
-                          <div className={`w-full max-w-[90%] sm:max-w-2xl p-3.5 sm:p-4 rounded-2xl border shadow-xs ${
+                          <div className={`w-full user-bubble max-w-[90%] sm:max-w-2xl p-3.5 sm:p-4 rounded-2xl border shadow-xs ${
                             isDarkMode ? 'bg-[var(--panel)] border-blue-500/70' : 'bg-[var(--panel)] border-blue-400'
                           }`}>
                             <textarea
@@ -785,24 +881,11 @@ function Workspace({ session }) {
                           </div>
                         ) : (
                           <>
-                            <div className={`max-w-[90%] sm:max-w-2xl px-5 sm:px-6 py-3 sm:py-3.5 rounded-2xl rounded-tr-md text-[14.5px] sm:text-[16px] leading-relaxed break-words font-sans bg-[var(--bubble)] text-[var(--text)] border border-[var(--border)]`}>
-                              {msg.image && (
-                                <div
-                                  onClick={() => setSelectedImageModal({ isOpen: true, url: msg.image })}
-                                  className="mb-2.5 max-w-xs sm:max-w-sm rounded-xl overflow-hidden border border-ink-300/80 dark:border-ink-700/80 bg-ink-900/10 dark:bg-black/40 cursor-pointer group relative"
-                                  title="Click to zoom image"
-                                >
-                                  <img src={msg.image} alt="User attachment" className="max-h-60 w-auto object-contain rounded-lg group-hover:scale-[1.02] transition-transform duration-200" />
-                                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 flex items-center justify-center transition-colors">
-                                    <span className="opacity-0 group-hover:opacity-100 px-2 py-0.5 rounded-md bg-black/70 text-white text-[11px] font-medium transition-opacity">Zoom</span>
-                                  </div>
-                                </div>
-                              )}
-                              {msg.displayContent || msg.content}
-                            </div>
+                            <SentContent files={msg.attachments} caption={visiblePrompt(msg.displayContent??msg.content)}
+                              image={msg.image} onZoom={url=>setSelectedImageModal({isOpen:true,url})}/>
 
                             {/* User Action bar: Edit + Copy */}
-                            <div className="flex items-center space-x-1.5 text-ink-400 dark:text-ink-400 px-1 opacity-70 hover:opacity-100 transition-opacity select-none">
+                            {visiblePrompt(msg.displayContent??msg.content)&&<div className="flex items-center space-x-1.5 text-ink-400 dark:text-ink-400 px-1 opacity-70 hover:opacity-100 transition-opacity select-none">
                               <button
                                 onClick={() => handleStartEdit(msg)}
                                 disabled={isLoading}
@@ -812,46 +895,57 @@ function Workspace({ session }) {
                                 <Pencil size={13} />
                               </button>
                               <button
-                                onClick={() => handleCopyMessage(msg.id, msg.displayContent || msg.content)}
+                                onClick={() => handleCopyMessage(msg.id, visiblePrompt(msg.displayContent??msg.content))}
                                 className="hover:text-ink-700 dark:hover:text-ink-200 transition-colors cursor-pointer p-1.5 rounded-md hover:bg-ink-100 dark:hover:bg-ink-800/80"
                                 title="Copy text"
                               >
                                 {copiedMsgId === msg.id ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
                               </button>
-                            </div>
+                            </div>}
                           </>
                         )}
                       </div>
                     ) : (
                       /* AI message — clean response + reference action toolbar */
                       <div className="w-full max-w-full overflow-hidden space-y-2">
-                        <div className="w-full max-w-full overflow-hidden">
-                          {msg.isTrace ? (
+                        <div className="w-full max-w-full overflow-hidden" data-message={msg.id} onPointerUp={selectText}>
+                          {msg.id === pendingId && !hasAnswer(msg) && !msg.traceData?.steps?.length && <Waiting />}
+                          {msg.isTrace && msg.traceData?.steps?.length === 0 ? null : msg.isTrace ? (
                             <AgentTraceTree
                               traceData={msg.traceData}
-                              isExecuting={isLoading && activeConv.messages[activeConv.messages.length - 1]?.id === msg.id}
+                              onVisionSettings={handleOpenApiKeyModal}
+                              onSelectPhoto={(url,selectedImage)=>{
+                                setSelectedImageModal({isOpen:true,url});
+                                setConversations(prev=>prev.map(c=>c.id!==activeId?c:{...c,messages:c.messages.map(m=>m.id!==msg.id?m:{
+                                  ...m,traceData:{...m.traceData,steps:m.traceData.steps.map(s=>s.visualResults?{...s,selectedImage}:s)}
+                                })}));
+                              }}
+                              isExecuting={msg.id === pendingId}
                               onOpenIdePanel={(code, title, language) => setIdePanel({ isOpen: true, code, title, language })}
-                              onSendMessage={handleSendMessage}
                             />
                           ) : (
-                            <div className="text-[14.5px] sm:text-[15.5px] md:text-[16px] leading-relaxed text-ink-900 dark:text-ink-100">
+                            <div className="dv-answer text-[14.5px] sm:text-[15.5px] md:text-[16px] leading-relaxed text-ink-900 dark:text-ink-100">
                               <MarkdownRenderer content={msg.content} />
                             </div>
                           )}
                         </div>
 
-                        {/* AI Response Action Toolbar: Copy + Regenerate ONLY */}
-                        {(!msg.isTrace || !isLoading) && (
-                          <div className="flex items-center space-x-1.5 text-ink-400 dark:text-ink-400 pt-1 select-none">
+                        {/* Contextual actions */}
+                        {msg.id !== pendingId && hasAnswer(msg) && !msg.traceData?.steps?.some(s=>s.clarification) && (
+                          <div className="response-actions">
                             {/* Copy */}
                             <button
-                              onClick={() => handleCopyMessage(msg.id, msg.content || msg.traceData?.steps?.find(s => s.type === 'response')?.content || '')}
+                              onClick={() => {
+                                const value=msg.content||msg.traceData?.steps?.find(s=>s.type==='response')?.content||'';
+                                handleCopyMessage(msg.id,readyNotice(value)?readable(msg):value);
+                              }}
                               className="hover:text-ink-700 dark:hover:text-ink-200 transition-colors cursor-pointer p-1.5 rounded-md hover:bg-ink-100 dark:hover:bg-ink-800/80"
                               title="Copy response"
                             >
                               {copiedMsgId === msg.id ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
                             </button>
 
+                            <MessageActions message={msg} busy={isLoading} onReply={quote} onBranch={()=>fork(msg)} onSave={()=>bookmark(msg.id)}/>
                             {/* Regenerate */}
                             <button
                               onClick={() => handleRegenerateFromAssistant(msg.id)}
@@ -861,21 +955,6 @@ function Workspace({ session }) {
                             >
                               <RotateCcw size={14} />
                             </button>
-                          </div>
-                        )}
-
-                        {/* One-tap next actions (dynamic from this answer) */}
-                        {msg.id === activeConv.messages[activeConv.messages.length - 1]?.id && !isLoading && (
-                          <div className="flex flex-wrap gap-1.5 pt-0.5">
-                            {buildFollowUps(msg).map(suggestion => (
-                              <button
-                                key={suggestion}
-                                onClick={() => handleSendMessage(suggestion)}
-                                className="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--soft)]/60 text-[11px] font-medium text-[var(--text-2)] hover:text-blue-600 hover:border-blue-400 hover:bg-blue-50/60 dark:hover:bg-blue-950/30 transition-all cursor-pointer active:scale-95"
-                              >
-                                {suggestion}
-                              </button>
-                            ))}
                           </div>
                         )}
                       </div>
@@ -900,28 +979,17 @@ function Workspace({ session }) {
                   </div>
                 )}
 
-                <div ref={messagesEndRef} />
+
               </div>
             ) : (
               /* Welcome / clean empty state perfectly balanced in upper-middle */
-              <div className="welcome-canvas flex-1 flex flex-col items-center justify-start pt-[11vh] sm:pt-[13vh] px-3.5 sm:px-6 pb-6 select-none overflow-y-auto">
-                <div className="w-full max-w-3xl mx-auto space-y-4 sm:space-y-5 animate-fade-in">
-
-                  {/* Editorial greeting */}
-                  <div className="flex flex-col items-center text-center pb-1 px-2">
-                    <img
-                      src="/devnexes-logo.png"
-                      alt="Devnexes AI"
-                      className="w-9 h-9 sm:w-10 sm:h-10 object-contain mb-3 sm:mb-4 animate-logo-float"
-                    />
-                    <h1 className={`text-[26px] sm:text-[32px] md:text-[38px] font-display tracking-[-0.02em] leading-[1.15] font-normal ${isDarkMode ? 'text-ink-50' : 'text-ink-900'}`}>
-                      {currentGreeting}
-                    </h1>
-                  </div>
+              <div className="welcome-canvas flex-1 flex flex-col items-center overflow-y-auto">
+                <div className="welcome-inner">
+                  <WelcomeHeading name={session.name}/>
 
                   {/* Centered Chat Input */}
                   <div className="w-full">
-                    <ChatInput
+                    <ChatInput key={activeId}
                       onSendMessage={handleSendMessage}
                       isLoading={isLoading}
                       agentTraceMode={agentTraceMode}
@@ -940,181 +1008,25 @@ function Workspace({ session }) {
                     />
                   </div>
 
-                  {/* Devnexes AI Brand & Sleek Capability Chips */}
-                  <div className="w-full max-w-3xl mx-auto px-2 sm:px-4 flex items-center justify-between md:justify-center gap-2.5 sm:gap-3 select-none py-1">
-                    
-                    {/* Brand line - Grouped with the capability pills */}
-                    <div className="flex items-center space-x-2 shrink-0 py-0.5 pr-1 md:pr-2">
-                      <img 
-                        src="/devnexes-logo.png" 
-                        alt="Devnexes AI" 
-                        className="w-4 h-4 object-contain shrink-0"
-                      />
-                      <span className={`font-display text-[15px] font-medium tracking-[-0.01em] ${isDarkMode ? 'text-ink-200' : 'text-ink-700'}`}>
-                        Devnexes AI
-                      </span>
-                    </div>
-
-                    {/* MOBILE VIEW: Animated right-to-left flowing pill carousel that pauses 1 second at center */}
-                    {activeAvailableCaps.length > 0 && (
-                      <div 
-                        className="flex md:hidden items-center space-x-2 min-w-0"
-                        onMouseEnter={() => setIsMobileFlowPaused(true)}
-                        onMouseLeave={() => setIsMobileFlowPaused(false)}
-                        onTouchStart={() => setIsMobileFlowPaused(true)}
-                        onTouchEnd={() => setTimeout(() => setIsMobileFlowPaused(false), 2000)}
-                      >
-                        {(() => {
-                          const cap = activeAvailableCaps[activeMobileCapIndex % activeAvailableCaps.length];
-                          if (!cap) return null;
-                          const Icon = cap.icon;
-                          const isActive = 
-                            cap.id === 'deepThink' ? agentTraceMode :
-                            cap.id === 'googleSearch' ? isWebSearchActive :
-                            cap.id === 'canvasCode' ? isCanvasCodeActive : false;
-
-                          return (
-                            <div
-                              key={`${cap.id}-${activeMobileCapIndex}`}
-                              onClick={() => {
-                                if (cap.id === 'deepThink') setAgentTraceMode(prev => !prev);
-                                else if (cap.id === 'googleSearch') setIsWebSearchActive(prev => !prev);
-                                else if (cap.id === 'canvasCode') setIsCanvasCodeActive(prev => !prev);
-                              }}
-                              className={`animate-slide-right-center group inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full border text-xs transition-all duration-200 cursor-pointer select-none shrink-0 whitespace-nowrap active:scale-95 ${
-                                isActive
-                                  ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-400/70 dark:border-blue-700 text-blue-700 dark:text-blue-300 font-medium'
-                                  : isDarkMode
-                                    ? 'bg-[var(--panel)] hover:bg-[var(--hover)] border-ink-800 text-ink-300 hover:text-ink-50'
-                                    : 'bg-[var(--panel)] hover:bg-[var(--soft)] border-[var(--border)] text-ink-600 hover:text-ink-900 hover:border-[var(--border-strong)]'
-                              }`}
-                            >
-                              <Icon size={12.5} className={isActive ? 'text-blue-600 dark:text-blue-400' : 'text-ink-400 group-hover:text-ink-600 dark:group-hover:text-ink-200'} />
-                              <span className="text-[11.5px] font-medium">{cap.label}</span>
-                              {isActive && (
-                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300">
-                                  Active
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })()}
-
-                        {/* Flow dot indicators */}
-                        {activeAvailableCaps.length > 1 && (
-                          <div className="flex items-center space-x-1 shrink-0 pl-1">
-                            {activeAvailableCaps.map((c, dIdx) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => {
-                                  setActiveMobileCapIndex(dIdx);
-                                  setIsMobileFlowPaused(true);
-                                  setTimeout(() => setIsMobileFlowPaused(false), 3000);
-                                }}
-                                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                                  (activeMobileCapIndex % activeAvailableCaps.length) === dIdx
-                                    ? 'bg-blue-600 w-3 scale-110'
-                                    : isDarkMode ? 'bg-ink-700 hover:bg-ink-500 w-1.5' : 'bg-ink-300 hover:bg-ink-400 w-1.5'
-                                }`}
-                                title={c.label}
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* DESKTOP VIEW: Full Horizontal Capability Chips */}
-                    {activeAvailableCaps.length > 0 && (
-                      <div className="hidden md:flex items-center flex-nowrap gap-2 shrink-0">
-                        {activeAvailableCaps.map(cap => {
-                          const Icon = cap.icon;
-                          const isActive = 
-                            cap.id === 'deepThink' ? agentTraceMode :
-                            cap.id === 'googleSearch' ? isWebSearchActive :
-                            cap.id === 'canvasCode' ? isCanvasCodeActive : false;
-
-                          return (
-                            <div
-                              key={cap.id}
-                              onClick={() => {
-                                if (cap.id === 'deepThink') setAgentTraceMode(prev => !prev);
-                                else if (cap.id === 'googleSearch') setIsWebSearchActive(prev => !prev);
-                                else if (cap.id === 'canvasCode') setIsCanvasCodeActive(prev => !prev);
-                              }}
-                              className={`group inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1.5 rounded-full border text-xs transition-all duration-200 cursor-pointer select-none shrink-0 whitespace-nowrap active:scale-95 ${
-                                isActive
-                                  ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-400/70 dark:border-blue-700 text-blue-700 dark:text-blue-300 font-medium'
-                                  : isDarkMode
-                                    ? 'bg-[var(--panel)] hover:bg-[var(--hover)] border-ink-800 text-ink-300 hover:text-ink-50 hover:border-ink-700'
-                                    : 'bg-[var(--panel)] hover:bg-[var(--soft)] border-[var(--border)] text-ink-600 hover:text-ink-900 hover:border-[var(--border-strong)]'
-                              }`}
-                            >
-                              <Icon size={12.5} className={isActive ? 'text-blue-600 dark:text-blue-400' : 'text-ink-400 group-hover:text-ink-600 dark:group-hover:text-ink-200'} />
-                              <span className="text-[11.5px] font-medium">{cap.label}</span>
-                              {isActive && (
-                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300">
-                                  Active
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={(e) => handleDismissCapability(cap.id, e)}
-                                className="ml-0.5 text-ink-400 hover:text-ink-600 dark:hover:text-ink-200 p-0.5 rounded-full hover:bg-ink-200/50 dark:hover:bg-ink-800 transition-colors cursor-pointer"
-                                title={`Remove ${cap.label}`}
-                              >
-                                <X size={11} />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                  </div>
-
                 </div>
               </div>
             )}
           </div>
 
-          {/* Floating Scroll to Bottom Arrow Button */}
-          {showScrollBottom && activeConv && activeConv.messages.length > 0 && (
-            <div className="absolute bottom-28 sm:bottom-32 left-1/2 -translate-x-1/2 z-40 animate-fade-in pointer-events-auto">
-              <button
-                type="button"
-                onClick={() => scrollToBottom(true)}
-                className={`flex items-center space-x-2 px-3.5 py-2 rounded-full text-xs font-semibold border shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all cursor-pointer backdrop-blur-xl group ${
-                  isDarkMode
-                    ? 'bg-[var(--panel)] text-ink-100 border-blue-500/40 hover:border-blue-400 shadow-[0_8px_25px_rgba(0,0,0,0.65)]'
-                    : 'bg-[var(--panel)]/95 text-ink-800 border-[var(--border)] hover:border-blue-400 shadow-[0_8px_25px_rgba(37,99,235,0.16)]'
-                }`}
-                title="Scroll to latest message"
-              >
-                <div className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:translate-y-0.5 transition-transform">
-                  <ArrowDown size={13} />
-                </div>
-                <span>Latest Message</span>
-              </button>
-            </div>
-          )}
+
+          </div>
 
           {/* Bottom Chat Input — shown when conversation has messages */}
           {activeConv && activeConv.messages.length > 0 && (() => {
-            const lastMsg = activeConv.messages[activeConv.messages.length - 1];
-            const activeClarification = !isLoading && lastMsg?.isTrace
-              ? lastMsg?.traceData?.steps?.find(s => s.type === 'clarification' || s.clarification)?.clarification
-              : null;
-
             return (
-              <ChatInput
+              <ChatInput key={activeId}
+                reply={reply} onCancelReply={()=>setReply(null)}
+                clarification={!reply&&!isLoading&&activeConv.messages.at(-1)?.traceData?.steps?.find(s=>s.clarification)?.clarification}
                 onSendMessage={handleSendMessage}
                 isLoading={isLoading}
                 agentTraceMode={agentTraceMode}
                 onToggleAgentTraceMode={handleToggleAgentTraceMode}
                 isDarkMode={isDarkMode}
-                activeClarification={activeClarification}
                 selectedModel={selectedModel}
                 onSelectModel={setSelectedModel}
                 availableModels={availableModels}
@@ -1133,6 +1045,8 @@ function Workspace({ session }) {
         {/* Code Canvas Panel */}
         <IdeCodePanel
           isOpen={idePanel.isOpen}
+          writing={idePanel.writing && isLoading}
+          onStop={handleStopGeneration}
           onClose={() => setIdePanel(prev => ({ ...prev, isOpen: false }))}
           code={idePanel.code}
           title={idePanel.title}

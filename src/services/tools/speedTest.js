@@ -3,9 +3,7 @@
  * ------------------------------------------------------------------
  * Measures the real connection from the user's own browser: round-trip
  * latency (ping) and actual download throughput. Uses Cloudflare's public
- * speed-test endpoint (CORS-enabled, no key) and falls back to the
- * Network Information API estimate only when a live measurement is
- * impossible. Numbers are never invented: on failure the caller gets a
+ * speed-test endpoint (CORS-enabled, no key) and reports only measured results. Numbers are never invented: on failure the caller gets a
  * clear error or an explicitly-labelled estimate.
  */
 
@@ -52,6 +50,7 @@ async function measurePing({ signal, attempts = 4 } = {}) {
         cache: 'no-store',
         signal: controller.signal
       });
+      if(!res.ok)break;
       await res.arrayBuffer();
       samples.push(performance.now() - started);
     } catch {
@@ -82,6 +81,7 @@ async function measureDownload({ signal, onProgress, budgetMs = 7000, maxBytes =
     });
     if (!res.ok) throw new Error(`Speed test server returned HTTP ${res.status}`);
 
+    if (/text\/|application\/json/i.test(res.headers?.get?.('content-type')||''))throw Error('Unexpected speed test response.');
     if (!res.body?.getReader) {
       const buffer = await res.arrayBuffer();
       received = buffer.byteLength;
@@ -113,8 +113,9 @@ async function measureDownload({ signal, onProgress, budgetMs = 7000, maxBytes =
     signal?.removeEventListener('abort', onAbort);
   }
 
+  signal?.throwIfAborted();
   const elapsedMs = performance.now() - started;
-  if (!received) throw new Error('No data was received from the speed test server.');
+  if (received<1024||elapsedMs<=0) throw new Error('Insufficient speed test data.');
   return { mbps: toMbps(received, elapsedMs), bytes: received, elapsedMs };
 }
 

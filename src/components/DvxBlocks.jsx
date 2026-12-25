@@ -1,3 +1,5 @@
+import {diagram} from '../services/diagram';
+import Sheet from './Formats';
 import React, { memo, useId, useRef, useState } from 'react';
 import {
   Sparkles,
@@ -736,76 +738,36 @@ function TimelineBlock({ block }) {
 }
 
 // ── Quiz ──────────────────────────────────────────────────────────
-function QuizBlock({ block }) {
-  const [answers, setAnswers] = useState({});
-  const answered = Object.keys(answers).length;
-  const correct = block.questions.reduce((sum, question, index) => sum + (answers[index] === question.answer ? 1 : 0), 0);
-
-  return (
-    <BlockShell icon={ListChecks} title={block.title} subtitle={block.subtitle}>
-      <div className="space-y-2.5">
-        {block.questions.map((question, qIdx) => {
-          const picked = answers[qIdx];
-          const hasPicked = picked !== undefined;
-          return (
-            <div key={qIdx} className="rounded-xl border border-[var(--border)] bg-[var(--soft)]/50 p-3.5 min-w-0">
-              <div className="flex items-start gap-2">
-                <span className="w-5 h-5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 text-[10px] font-bold font-mono flex items-center justify-center shrink-0">
-                  {qIdx + 1}
-                </span>
-                <p className="text-[13px] font-semibold text-[var(--text)] leading-snug break-words">{question.question}</p>
-              </div>
-              <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-                {question.options.map((option, oIdx) => {
-                  const isPicked = picked === oIdx;
-                  const isCorrect = hasPicked && oIdx === question.answer;
-                  const isWrong = isPicked && oIdx !== question.answer;
-                  return (
-                    <button
-                      key={oIdx}
-                      type="button"
-                      disabled={hasPicked}
-                      onClick={() => setAnswers(prev => ({ ...prev, [qIdx]: oIdx }))}
-                      className={`text-left px-2.5 py-1.5 rounded-lg border text-[12px] transition-all flex items-center gap-2 min-w-0 ${
-                        isCorrect
-                          ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300'
-                          : isWrong
-                            ? 'border-rose-300 bg-rose-50/70 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300'
-                            : hasPicked
-                              ? 'border-[var(--border)] text-[var(--text-3)] opacity-70'
-                              : 'border-[var(--border)] hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 text-[var(--text-2)] cursor-pointer'
-                      }`}
-                    >
-                      <span className="w-4 h-4 rounded-full border border-current/30 text-[9px] font-bold flex items-center justify-center shrink-0">
-                        {String.fromCharCode(65 + oIdx)}
-                      </span>
-                      <span className="min-w-0 break-words">{option}</span>
-                      {isCorrect && <CheckCircle2 size={12} className="ml-auto text-emerald-500 shrink-0" />}
-                      {isWrong && <XCircle size={12} className="ml-auto text-rose-500 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-              {hasPicked && question.explanation && (
-                <p className="mt-2 text-[11.5px] text-[var(--text-3)] leading-snug flex items-start gap-1.5">
-                  <Info size={11} className="shrink-0 mt-0.5" />
-                  <span>{question.explanation}</span>
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {block.questions.length > 1 && answered > 0 && (
-        <div className="mt-2.5 text-[11.5px] font-medium text-[var(--text-3)]">
-          Score: <span className="text-[var(--text)] font-semibold">{correct}/{block.questions.length}</span>
-        </div>
-      )}
-    </BlockShell>
-  );
+function QuizBlock({block}){
+ const [answers,setAnswers]=useState({});
+ const [index,go]=useState(0);
+ const total=block.questions.length,done=index===total;
+ const score=block.questions.filter((q,i)=>q.answer===answers[i]).length;
+ const q=block.questions[index],picked=answers[index],locked=picked!==undefined;
+ return <section className="practice" aria-label="Interactive quiz">
+   <header><ListChecks size={19}/><strong>{block.title||'Practice quiz'}</strong><span>{done?'Score':(index+1)+' / '+total}</span></header>
+   {block.subtitle&&<small>{block.subtitle}</small>}
+   <progress aria-label="Answered" max={total} value={Object.keys(answers).length}/>
+   {done?<div className="quiz-end">
+     <strong role="status">{score} / {total} correct</strong>
+     <button className="next" onClick={()=>{setAnswers({});go(0)}}>Try again</button>
+     {block.questions.map((item,i)=><details key={i}><summary>{i+1}. {item.question}</summary>
+       <p>Your answer · {item.options[answers[i]]}</p>
+       {answers[i]!==item.answer&&<p>Correct answer · {item.options[item.answer]}</p>}
+       <p>{item.explanation}</p></details>)}
+   </div>:<div key={index}>
+     <h3 aria-live="polite">{q.question}</h3>
+     <div className="choices">{q.options.map((text,i)=><button type="button" key={i} disabled={locked} aria-pressed={picked===i}
+       data-grade={locked&&i===q.answer?'yes':picked===i?'no':''}
+       onClick={()=>setAnswers({...answers,[index]:i})}>
+       <span>{'ABCDE'[i]}</span>{text}{locked&&i===q.answer&&<Check size={18}/>}
+     </button>)}</div>
+     {locked&&<div role="status" className="feedback"><b>{picked===q.answer?'Correct':'Correct answer · '+q.options[q.answer]}</b>{q.explanation&&<p>{q.explanation}</p>}</div>}
+     <footer><span>{score} correct</span><button className="next" disabled={!locked} onClick={()=>go(index+1)}>{index===total-1?'See score':'Next question'} →</button></footer>
+   </div>}
+ </section>
 }
 
-// ── Kanban board ─────────────────────────────────────────────────
 function KanbanBlock({ block }) {
   const [columns, setColumns] = useState(() => block.columns.map(column => ({ title: column.title, cards: [...column.cards] })));
   const dragRef = useRef(null);
@@ -1312,107 +1274,32 @@ function RadarBlock({ block }) {
 }
 
 // ── Flowchart ───────────────────────────────────────────────────
-const FLOW_STROKES = { start: '#10b981', end: '#3b82f6', decision: '#f59e0b', step: 'var(--border-strong)', process: 'var(--border-strong)' };
-
-function flowLayout(nodes, edges) {
-  const ids = nodes.map(node => node.id);
-  const outgoing = new Map(ids.map(id => [id, []]));
-  const incoming = new Map(ids.map(id => [id, []]));
-  for (const edge of edges) {
-    if (!outgoing.has(edge.from) || !incoming.has(edge.to)) continue;
-    outgoing.get(edge.from).push(edge.to);
-    incoming.get(edge.to).push(edge.from);
-  }
-  const level = new Map();
-  const roots = ids.filter(id => incoming.get(id).length === 0);
-  const queue = (roots.length ? roots : [ids[0]]).map(id => [id, 0]);
-  while (queue.length) {
-    const [id, depth] = queue.shift();
-    if (level.has(id)) continue;
-    level.set(id, depth);
-    for (const next of outgoing.get(id)) queue.push([next, depth + 1]);
-  }
-  let fallback = Math.max(0, ...level.values()) + 1;
-  for (const id of ids) if (!level.has(id)) level.set(id, fallback++);
-  const levels = [];
-  for (const id of ids) {
-    const depth = level.get(id);
-    (levels[depth] ||= []).push(id);
-  }
-  return levels.filter(Boolean);
+function FlowchartBlock({block}){
+ const {url,width}=diagram(block);
+ const [zoom,setZoom]=useState(false);
+ const nodes=new Map(block.nodes.map(n=>[n.id,n]));
+ const detailed=block.nodes.some(n=>n.detail);
+ const [view,setView]=useState(false);
+ return <BlockShell icon={GitCompare} title={block.title} subtitle={block.subtitle}>
+   <div className="diagram-controls">
+     <button aria-pressed={!view} onClick={()=>setView(false)}>Diagram</button>
+     <button aria-pressed={view} onClick={()=>setView(true)}>{block.architecture?'Components':detailed?'Step details':'Steps'}</button>
+     {!view&&<button aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>{zoom?'Fit':'Zoom in'}</button>}
+   </div>
+   {view?<ol className="path-steps">{block.nodes.map(n=><li key={n.id}>
+      <b>{n.label}</b>{block.architecture&&<small>{n.kind}</small>}{n.detail&&<div>{n.detail}</div>}
+      {block.edges.filter(e=>e.from===n.id).map((e,i)=><small key={i}>{e.label} → {nodes.get(e.to)?.label}</small>)}
+   </li>)}</ol>:<div className={zoom?"diagram-scroll zoomed":"diagram-scroll"}>
+     <img src={url} style={{width:zoom?width*1.45:Math.min(width,720),maxWidth:zoom?'none':'100%',margin:'auto'}} alt={block.nodes.map(n=>n.label).join(' → ')}/>
+   </div>}
+   <a href={url} download={block.architecture?"architecture.svg":"flowchart.svg"} className="inline-block mt-2 text-sm text-blue-600">Download SVG</a>
+ </BlockShell>;
 }
 
-function FlowchartBlock({ block }) {
-  const rawId = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const markerId = `flow-arrow-${rawId}`;
-  const boxW = 148;
-  const boxH = 42;
-  const gapX = 18;
-  const gapY = 50;
-  const pad = 10;
-  const levels = flowLayout(block.nodes, block.edges);
-  const maxCount = Math.max(...levels.map(level => level.length), 1);
-  const width = Math.max(maxCount * (boxW + gapX) - gapX + pad * 2, 220);
-  const height = levels.length * (boxH + gapY) - gapY + pad * 2;
-  const positions = new Map();
-  levels.forEach((level, row) => {
-    const rowWidth = level.length * (boxW + gapX) - gapX;
-    const startX = (width - rowWidth) / 2;
-    level.forEach((id, column) => {
-      positions.set(id, { x: startX + column * (boxW + gapX), y: pad + row * (boxH + gapY) });
-    });
-  });
-
-  return (
-    <BlockShell icon={GitCompare} title={block.title} subtitle={block.subtitle}>
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--soft)]/40 p-2 overflow-x-auto">
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="max-w-full h-auto" role="img" aria-label={block.title || 'Flowchart'}>
-          <defs>
-            <marker id={markerId} markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-              <path d="M0,0 L6,3 L0,6 Z" fill="var(--text-4)" />
-            </marker>
-          </defs>
-
-          {block.edges.map((edge, index) => {
-            const from = positions.get(edge.from);
-            const to = positions.get(edge.to);
-            if (!from || !to) return null;
-            const x1 = from.x + boxW / 2;
-            const y1 = from.y + boxH;
-            const x2 = to.x + boxW / 2;
-            const y2 = to.y;
-            const path = y2 > y1 + 4
-              ? `M ${x1} ${y1} C ${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}`
-              : `M ${x1} ${y1} C ${Math.max(x1, x2) + 46} ${y1}, ${Math.max(x1, x2) + 46} ${y2}, ${x2} ${y2}`;
-            return <path key={index} d={path} fill="none" stroke="var(--border-strong)" strokeWidth="1.4" markerEnd={`url(#${markerId})`} />;
-          })}
-
-          {block.nodes.map(node => {
-            const position = positions.get(node.id);
-            if (!position) return null;
-            const stroke = FLOW_STROKES[node.kind] || FLOW_STROKES.step;
-            const label = node.label.length > 20 ? `${node.label.slice(0, 19)}…` : node.label;
-            return (
-              <g key={node.id}>
-                <rect x={position.x} y={position.y} width={boxW} height={boxH} rx="9" fill="var(--panel)" stroke={stroke} strokeWidth="1.4" />
-                <circle cx={position.x + 12} cy={position.y + boxH / 2} r="3" fill={stroke} />
-                <text x={position.x + boxW / 2 + 5} y={position.y + boxH / 2} textAnchor="middle" dominantBaseline="middle" fill="var(--text)" fontSize="10.5">
-                  {label}
-                </text>
-                <title>{node.label}</title>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-    </BlockShell>
-  );
-}
-
-// ── Dispatcher ────────────────────────────────────────────────────
 function DvxBlockRenderer({ block }) {
   if (!block || !block.type) return null;
   switch (block.type) {
+    case 'sheet': return <Sheet block={block}/>;
     case 'cards': return <CardsBlock block={block} />;
     case 'stats': return <StatsBlock block={block} />;
     case 'compare': return <CompareBlock block={block} />;

@@ -1,78 +1,85 @@
-import React, { useState } from 'react';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
+import './math.css';
+import {mathMarkdown} from '../services/mathMarkdown';
+import {AnswerShell,AnswerList,AnswerTable} from './AnswerView';
+import {TableActions} from './MessageActions';
+import {Tone,MarkLabel} from './ResponseTone';
+import {labelTone,valueTone} from '../services/responseTone';
+import {SiteIcon} from './References';
+import './sourceCards.css';
+import {publicLink} from '../services/presentation';
+import {Globe2} from 'lucide-react';
+import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
-  Copy,
-  Check,
   ExternalLink,
   Info,
   Lightbulb,
   AlertTriangle,
   CheckCircle2,
   ShieldAlert,
-  Terminal
 } from 'lucide-react';
 import DvxBlockRenderer from './DvxBlocks';
 import { isDvxLanguage, parseDvxBlock } from '../services/uiBlocks';
 
-function CodeBlock({ language, code }) {
-  const [copied, setCopied] = useState(false);
-  const [wrapCode, setWrapCode] = useState(false);
+function labelTableCells() {
+  const text=node=>node.value??(node.children||[]).map(text).join('');
+  function visit(node) {
+    if(node.type==='table'){
+      const [head,...rows]=node.children;
+      const labels=head.children.map(text);
+      const responsive=labels.length>=3&&labels.every(s=>s.trim());
+      for(const row of rows){
+        row.children.forEach((cell,i)=>{
+          cell.data??={};
+          cell.data.hProperties={...(responsive?{'data-field':labels[i]}:{}),'data-tone':valueTone(text(cell),labels[i])};
+        });
+      }
+    }else node.children?.forEach(visit);
+  }
+  return visit;
+}
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+const elements = children => React.Children.toArray(children).filter(React.isValidElement);
+const textOf = node => node.value ?? (node.children || []).map(textOf).join('');
 
-  const langTag = (language || 'code').toLowerCase();
+function sourceCards(node, children) {
+  const head = node.children.find(n => n.tagName === 'thead');
+  const headers = head?.children.find(n => n.tagName === 'tr')?.children.filter(n => n.tagName === 'th');
+  if (headers?.length !== 2 || !/^(?:web )?(?:sources?|references?|links?|citations?)$/i.test(textOf(headers[0]).trim())) return null;
 
-  return (
-    <div className="relative my-3.5 rounded-2xl border border-[var(--border)] bg-[var(--code-bg)] shadow-2xs overflow-hidden font-mono text-[12.5px] sm:text-[13px] w-full max-w-full min-w-0">
-      {/* Code Header Bar */}
-      <div className="flex items-center justify-between px-3.5 sm:px-4 py-2 bg-[var(--code-header)] border-b border-[var(--border)] text-xs shrink-0 select-none">
-        <div className="flex items-center space-x-2">
-          <Terminal size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
-          <span className="text-[var(--text-3)] font-semibold uppercase tracking-[0.1em] font-sans text-[10.5px]">
-            {langTag}
+  const body = elements(children).find(el => el.props.node?.tagName === 'tbody');
+  const rows = elements(body?.props.children);
+  if (!rows.length) return null;
+  const cards = [];
+  for (const row of rows) {
+    const [source, detail] = elements(row.props.children);
+    const cell = source?.props.node;
+    const anchor = cell?.children.find(n => n.tagName === 'a');
+    const url = publicLink(anchor?.properties.href);
+    // Keep the ordinary table when a source cell carries additional content.
+    if (!url || textOf(cell).trim() !== textOf(anchor).trim() || !detail) return null;
+    const domain = url.hostname.replace(/^www\./, '');
+    const label = textOf(anchor).trim();
+    const named = label && !/^\[?\d+\]?$|^https?:|^source\s*\d*$/i.test(label) && label !== domain;
+    cards.push(
+      <article key={row.key}>
+        <a href={url.href} target="_blank" rel="noreferrer" title={url.href}>
+          <span className="source-mark"><Globe2 size={16}/><SiteIcon url={url.href}/></span>
+          <span className="source-title">{named ? label : domain}
+            {named && <small>{domain}</small>}
           </span>
-        </div>
-
-        <div className="flex items-center space-x-1 font-sans">
-          <button
-            type="button"
-            onClick={() => setWrapCode(prev => !prev)}
-            className={`px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
-              wrapCode
-                ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
-                : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--hover)]'
-            }`}
-            title={wrapCode ? 'Disable Word Wrap' : 'Enable Word Wrap'}
-          >
-            {wrapCode ? 'Wrap: On' : 'Wrap: Off'}
-          </button>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--hover)] transition-colors cursor-pointer text-[11.5px] font-medium"
-          >
-            {copied ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Code Content */}
-      <div
-        className="p-3.5 sm:p-4 overflow-x-auto w-full max-w-full min-w-0 text-[var(--text-2)] leading-[1.65] custom-scrollbar font-mono text-[12px] sm:text-[13px]"
-        style={{ overscrollBehaviorX: 'contain', touchAction: 'pan-x pan-y' }}
-      >
-        <pre className={`font-mono block w-full max-w-full ${wrapCode ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'}`}>
-          {code}
-        </pre>
-      </div>
-    </div>
-  );
+          {!named && /\d/.test(label) && !label.includes('/') && <span className="source-index">{label}</span>}
+          <ExternalLink size={14} aria-hidden="true"/>
+        </a>
+        <div>{detail.props.children}</div>
+      </article>
+    );
+  }
+  return <section className="source-results" aria-label={headers.map(textOf).join(' — ')}>{cards}</section>;
 }
 
 function CalloutBox({ type = 'note', children }) {
@@ -126,57 +133,59 @@ function CalloutBox({ type = 'note', children }) {
   );
 }
 
-function MarkdownRenderer({ content, compact = false }) {
+function MarkdownRenderer({ content, compact = false, view=0 }) {
   if (!content) return null;
 
   return (
     <div className={`markdown-body font-sans text-[14.5px] sm:text-[15.5px] leading-[1.72] text-[var(--text-2)] w-full max-w-full min-w-0 overflow-hidden ${compact ? 'markdown-compact' : ''}`}>
+      <AnswerShell value={content} view={compact?-1:view}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm,[remarkMath,{singleDollarTextMath:false}],labelTableCells]}
+        rehypePlugins={[[rehypeKatex,{trust:false,maxExpand:200,maxSize:10,strict:'ignore'}]]}
         components={{
           h1: ({ children }) => (
             <h1 className="font-display text-[23px] sm:text-[26px] font-medium tracking-[-0.02em] text-[var(--text)] mt-6 mb-2.5 first:mt-0">
-              {children}
+              <MarkLabel>{children}</MarkLabel>
             </h1>
           ),
           h2: ({ children }) => (
             <h2 className="font-display text-[19.5px] sm:text-[22px] font-medium tracking-[-0.015em] text-[var(--text)] mt-6 mb-2 first:mt-0">
-              {children}
+              <MarkLabel>{children}</MarkLabel>
             </h2>
           ),
           h3: ({ children }) => (
             <h3 className="font-display text-[17px] sm:text-[18.5px] font-medium tracking-[-0.01em] text-[var(--text)] mt-4.5 mb-1.5 first:mt-0">
-              {children}
+              <MarkLabel>{children}</MarkLabel>
             </h3>
           ),
           h4: ({ children }) => (
             <h4 className="font-sans text-[14.5px] sm:text-[15px] font-semibold text-[var(--text)] mt-4 mb-1.5 first:mt-0">
-              {children}
+              <MarkLabel>{children}</MarkLabel>
             </h4>
           ),
           p: ({ children }) => (
             <p className="text-[var(--text-2)] leading-[1.72] my-2.5 first:mt-0 last:mb-0">
-              {children}
+              <MarkLabel>{children}</MarkLabel>
             </p>
           ),
-          ul: ({ children }) => (
+          ul: ({ node,children }) => (!compact&&view>=0?AnswerList(node,children,view):null) ?? (
             <ul className="list-disc pl-5 marker:text-blue-400 dark:marker:text-blue-500 space-y-1.5 my-2.5 first:mt-0">
               {children}
             </ul>
           ),
-          ol: ({ children }) => (
-            <ol className="list-decimal pl-5 marker:text-[var(--text-3)] marker:font-medium space-y-1.5 my-2.5 first:mt-0">
+          ol: ({ node,children }) => (
+            <ol start={node.properties.start} className={!compact&&view>=0&&!node.properties.start&&node.children.filter(n=>n.tagName==='li').length>1?"av-steps":"list-decimal pl-5 space-y-1.5 my-2.5 first:mt-0"}>
               {children}
             </ol>
           ),
           li: ({ children }) => (
             <li className="text-[var(--text-2)] leading-[1.7] pl-1">
-              {children}
+              <MarkLabel>{children}</MarkLabel>
             </li>
           ),
           strong: ({ children }) => (
             <strong className="font-semibold text-[var(--text)]">
-              {children}
+              <MarkLabel>{children}</MarkLabel>
             </strong>
           ),
           em: ({ children }) => (
@@ -187,7 +196,7 @@ function MarkdownRenderer({ content, compact = false }) {
             const child = React.Children.toArray(children)[0];
             const className = child?.props?.className || '';
             if (/language-dvx/.test(className)) return <>{children}</>;
-            return <pre>{children}</pre>;
+            return null;
           },
           code: ({ inline, className, children }) => {
             const match = /language-([\w-]+)/.exec(className || '');
@@ -199,16 +208,10 @@ function MarkdownRenderer({ content, compact = false }) {
                 const block = parseDvxBlock(codeString, language);
                 if (block) return <DvxBlockRenderer block={block} />;
               }
-              return <CodeBlock language={language} code={codeString} />;
-            } else if (!inline && codeString.includes('\n')) {
-              return <CodeBlock language="text" code={codeString} />;
+              return null;
             }
 
-            return (
-              <code className="px-1.5 py-0.5 rounded-md bg-[var(--inset)] text-[var(--text)] text-[0.86em] font-mono border border-[var(--border)] font-medium">
-                {children}
-              </code>
-            );
+            return <span>{children}</span>;
           },
           blockquote: ({ children }) => {
             const rawText = React.Children.toArray(children)
@@ -237,13 +240,16 @@ function MarkdownRenderer({ content, compact = false }) {
               </blockquote>
             );
           },
-          table: ({ children }) => (
+          table: ({ node, children }) => sourceCards(node, children) ?? (<>
+            {(!compact&&view>=0?AnswerTable(node,children,view):null) ?? (
             <div className="my-4 overflow-x-auto rounded-2xl border border-[var(--border)] shadow-2xs max-w-full bg-[var(--panel)]">
               <table className="w-full text-[13px] sm:text-[13.5px] text-left text-[var(--text-2)] border-collapse">
                 {children}
               </table>
             </div>
-          ),
+            )}
+            <TableActions node={node}/>
+          </>),
           thead: ({ children }) => (
             <thead className="bg-[var(--soft)] text-[var(--text)] border-b border-[var(--border)]">
               {children}
@@ -261,13 +267,11 @@ function MarkdownRenderer({ content, compact = false }) {
           ),
           th: ({ children }) => (
             <th className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)] whitespace-nowrap">
-              {children}
+              <MarkLabel>{children}</MarkLabel>
             </th>
           ),
-          td: ({ children }) => (
-            <td className="px-4 py-2.5 sm:py-3 text-[13px] sm:text-[13.5px] leading-relaxed align-top">
-              {children}
-            </td>
+          td: ({ children, node, ...props }) => (
+            <td data-field={props["data-field"]} className="px-4 py-2.5 sm:py-3 text-[13px] sm:text-[13.5px] leading-relaxed align-top"><span className="cell-content">{labelTone(textOf(node))?<MarkLabel>{children}</MarkLabel>:<Tone tone={props["data-tone"]}>{children}</Tone>}</span></td>
           ),
           hr: () => (
             <hr className="my-5 border-0 h-px bg-[var(--border)]" />
@@ -287,14 +291,15 @@ function MarkdownRenderer({ content, compact = false }) {
               rel="noreferrer"
               className="text-blue-700 dark:text-blue-300 hover:text-blue-800 dark:hover:text-blue-200 underline decoration-blue-300/70 dark:decoration-blue-700 underline-offset-[3px] hover:decoration-blue-500 font-medium inline items-baseline"
             >
-              <span>{children}</span>
+              <SiteIcon url={href}/><span>{children}</span>
               <ExternalLink size={11} className="inline ml-0.5 opacity-70" />
             </a>
           )
         }}
       >
-        {content}
+        {mathMarkdown(content)}
       </ReactMarkdown>
+      </AnswerShell>
     </div>
   );
 }

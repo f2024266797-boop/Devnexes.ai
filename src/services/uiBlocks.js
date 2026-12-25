@@ -1,3 +1,4 @@
+import {normalizeSheet,sheetText} from './formats.js';
 /**
  * Devnexes AI — Dynamic Answer Blocks ("dvx")
  * ------------------------------------------------------------------
@@ -457,9 +458,9 @@ function normQuiz(raw) {
       let answer = entry.answer ?? entry.correct ?? entry.correctIndex ?? entry.correct_index;
       if (typeof answer === 'string') {
         const idx = options.findIndex(option => option.toLowerCase() === answer.toLowerCase());
-        answer = idx === -1 ? 0 : idx;
+        answer = idx>=0?idx:/^[A-E]$/i.test(answer)?answer.toUpperCase().charCodeAt(0)-65:/^\d$/.test(answer)?Number(answer):-1;
       }
-      answer = Math.max(0, Math.min(options.length - 1, Number(answer) || 0));
+      if(!Number.isInteger(answer)||answer<0||answer>=options.length||new Set(options.map(o=>o.toLowerCase())).size!==options.length)return null;
       return {
         question,
         options,
@@ -468,7 +469,7 @@ function normQuiz(raw) {
       };
     })
     .filter(Boolean)
-    .slice(0, 5);
+    .slice(0, 50);
   if (!questions.length) return null;
   return {
     type: 'quiz',
@@ -733,13 +734,13 @@ function normFlowchart(raw) {
       id = str(entry.id, 20);
     }
     if (!label) continue;
-    kind = ['start', 'end', 'decision', 'step', 'process'].includes(kind) ? kind : 'step';
+    kind = ['client','gateway','service','database','queue','storage','cache','external','start', 'end', 'decision', 'step', 'process'].includes(kind) ? kind : 'step';
     id = id || `n${index}`;
     let unique = id;
     let suffix = 2;
     while (seen.has(unique)) unique = `${id.slice(0, 12)}_${suffix++}`;
     seen.add(unique);
-    nodes.push({ id: unique, label, kind });
+    nodes.push({ id: unique, label, kind, ...(entry?.detail?{detail:str(entry.detail,350)}:{}) });
   }
   if (!nodes.length) return null;
 
@@ -757,12 +758,14 @@ function normFlowchart(raw) {
     })
     .filter(edge => edge && ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to)
     .slice(0, 24);
+  if(raw.architecture&&!edges.length)return null;
   if (!edges.length) {
     edges = nodes.slice(1).map((node, index) => ({ from: nodes[index].id, to: node.id, label: '' }));
   }
 
   return {
     type: 'flowchart',
+    ...(raw.architecture?{architecture:true}:{}),
     title: str(raw.title, 90),
     subtitle: str(raw.subtitle || raw.description, 180),
     nodes,
@@ -777,6 +780,7 @@ function normFlowchart(raw) {
 export function parseDvxBlock(raw = '', langHint = '') {
   const parsed = tryParseJson(raw);
   if (!parsed) return null;
+  if(parsed.type==='sheet') return normalizeSheet(parsed);
   const hintMatch = /^dvx(?:[-_:]([a-z0-9-]+))?$/i.exec(String(langHint || '').trim());
   const hintType = hintMatch?.[1] ? normalizeType(hintMatch[1]) : '';
   const type = normalizeType(parsed.type) || hintType;
@@ -1014,7 +1018,7 @@ export function dvxToReadableText(text = '') {
   return source.replace(/```(dvx(?:[-_:][a-z0-9-]+)?)\s*\n([\s\S]*?)```/gi, (match, lang, body) => {
     const parsed = parseDvxBlock(body, lang);
     if (!parsed) return match;
-    const md = blockToMarkdown(parsed);
+    const md = parsed.type==='sheet'?sheetText(parsed):blockToMarkdown(parsed);
     return md ? `${md}\n` : match;
   });
 }

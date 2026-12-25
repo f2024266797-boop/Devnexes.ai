@@ -1,3 +1,6 @@
+import {safePage} from '../networkPlan.js';
+import {getTavilyKey} from '../searchProvider.js';
+import {providerFetch} from '../providers/env.js';
 /**
  * Devnexes AI — Live Information & Developer Tools
  * ------------------------------------------------------------------
@@ -59,7 +62,7 @@ export function weatherLabel(code) {
 export function guessPlace(text = '') {
   return String(text || '')
     .replace(/https?:\/\/\S+/gi, ' ')
-    .replace(/\b(?:weather|forecast|today|tomorrow|now|current|currently|temperature|temp|mausam|mousam|ka|ki|ke|kya|hai|hain|ho|ga|in|at|for|of|please|batao|bata|do|de|check|barish|barsat|rain|humidity|garmi|sardi|kitna|kitni|kitne|kaisa|kaisi|how|what|is|the)\b/gi, ' ')
+    .replace(/\b(?:aj|aaj|abhi|kal|btao|bta|btaen|btaein|bataen|bataiye|mosam|ka|ha|hy|kesa|kesy|me|mein|main|mujhy|mujhe|mujy|karo|kro|kar|kr|se|web|search|online|chahiye|weather|forecast|today|tomorrow|now|current|currently|temperature|temp|mausam|mousam|ka|ki|ke|kya|hai|hain|ho|ga|in|at|for|of|please|batao|bata|do|de|check|barish|barsat|rain|humidity|garmi|sardi|kitna|kitni|kitne|kaisa|kaisi|how|what|is|the)\b/gi, ' ')
     .replace(/[?!.,:;()[\]{}]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -270,11 +273,19 @@ export async function urlReport(rawUrl, { signal } = {}) {
   const url = extractUrl(rawUrl) || String(rawUrl || '').trim();
   if (!/^https?:\/\//i.test(url)) throw new Error('No valid URL was provided.');
 
+  if(!safePage(url))throw Error('Use a public page without credentials or tokens.');
+  const key=getTavilyKey();
   const attempts = [
+    ...(key?[{via:'extract',run:async()=>{
+      const res=await providerFetch(key,'extract','https://api.tavily.com/extract',{method:'POST',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000),headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:key,urls:[url],extract_depth:'basic',format:'text'})});
+      if(!res.ok)throw Error('Page extraction unavailable.');
+      const entry=(await res.json()).results?.[0];
+      return {text:entry?.raw_content||'',title:entry?.title||'',finalUrl:url};
+    }}]:[]),
     {
       via: 'direct',
       run: async () => {
-        const res = await fetch(url, { signal, headers: { Accept: 'text/html,text/plain,application/json' } });
+        const res = await fetch(url, { credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(8000)]):AbortSignal.timeout(8000), headers: { Accept: 'text/html,text/plain,application/json' } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const contentType = res.headers.get('content-type') || '';
         const body = await res.text();
@@ -306,13 +317,14 @@ export async function urlReport(rawUrl, { signal } = {}) {
   let lastError = null;
   for (const attempt of attempts) {
     try {
+      signal?.throwIfAborted();
       const result = await attempt.run();
       const text = String(result.text || '').replace(/\s+/g, ' ').trim();
       if (text.length < 80) throw new Error('The page returned almost no readable text.');
       best = { ...result, text: String(result.text || '').trim(), via: attempt.via };
       break;
     } catch (error) {
-      lastError = error;
+      signal?.throwIfAborted();lastError = error;
     }
   }
   if (!best) throw new Error(`Could not read that page (${String(lastError?.message || lastError || 'unknown error')}).`);
@@ -584,4 +596,41 @@ export async function devtoolReport({ mode = 'json', sourceText = '', secondaryT
     default:
       throw new Error(`Unknown developer tool mode "${mode}".`);
   }
+}
+
+export async function goldReport(q,{signal}={}){
+  const spotUrl='https://api.gold-api.com/price/XAU';
+  const ur=/\b(?:aj|aaj|btao|batao|ki|ka|ke|kya|hai|sona|sone|qeemat|kitna)\b/i.test(q);
+  const currency=q.match(/\b(PKR|INR|AED|GBP|EUR|USD|SAR|CAD|AUD)\b/i)?.[1].toUpperCase()||
+    (/\bindia\b/i.test(q)?'INR':/\b(?:dubai|uae)\b/i.test(q)?'AED':/\b(?:pakistan|pak|lahore|karachi|islamabad|rupees?)\b/i.test(q)||ur?'PKR':'USD');
+  const fxUrl=RATES_URL+'/USD';
+  const fail=ur?'Gold ka taza rate verify nahi hua. Thori dair baad dobara try karein.':'I could not verify a recent gold price. Please try again later.';
+  try{
+    const [spot,fx]=await Promise.all([getJson(spotUrl,{signal}),currency==='USD'?null:getJson(fxUrl,{signal})]);
+    const time=Date.parse(spot.updatedAt),now=Date.now();
+    const valid=(t,h)=>Number.isFinite(t)&&t<=now+60000&&now-t<=h*3600000;
+    const rate=fx?fx.rates?.[currency]:1;
+    if(spot.symbol!=='XAU'||spot.currency!=='USD'||!Number.isFinite(spot.price)||spot.price<=0||!valid(time,24)||
+       (currency!=='USD'&&(!fx||fx.result!=='success'||fx.base_code!=='USD'||!valid(fx.time_last_update_unix*1000,48)))||!Number.isFinite(rate)||rate<=0)throw Error(fail);
+    const karat=Number(q.match(/\b(\d{1,2})\s*(?:k|kt|karat|carat)\b/i)?.[1]||24);
+    if(karat<1||karat>24)throw Error(fail);
+    const oz=spot.price*rate*karat/24;
+    const units={tola:oz*3/8,gram:oz/31.1034768,'troy oz':oz};
+    const requested=[...q.matchAll(/\b(?:(\d+(?:\.\d+)?)\s*)?(tola|gram|g|kg|ounce|oz)s?\b/gi)].map(m=>{
+      const key=/^tola$/i.test(m[2])?'tola':/^(?:oz|ounce)$/i.test(m[2])?'troy oz':'gram';
+      const count=Number(m[1]||1)*(/^kg$/i.test(m[2])?1000:1);
+      return [count+' '+key,units[key]*count];
+    });
+    const rows=requested.length?requested:Object.entries(units);
+    const money=n=>currency+' '+n.toLocaleString('en-US',{maximumFractionDigits:2});
+    const lines=['**Gold · '+karat+'K**',''];
+    if(rows.length===1 || /\b(?:short|sirf|only|bas)\b/i.test(q)){
+      const [unit,value]=requested[0]||[currency==='USD'?'troy oz':'tola',currency==='USD'?oz:units.tola];
+      lines.push('**'+money(value)+'** / '+unit);
+    }else lines.push('| Unit | '+currency+' |','| --- | ---: |',...rows.map(([unit,n])=>'| '+unit+' | '+money(n).slice(4)+' |'));
+    const stamp=t=>new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC';
+    lines.push('',ur?'Ye spot estimate hai. Local sarafa rate aur making charges alag ho sakte hain.':'Spot estimate. Local retail prices and making charges may differ.',
+      '', '[Gold API]('+spotUrl+') · '+stamp(time)+(fx?'  \n[ExchangeRate-API]('+fxUrl+') · '+stamp(fx.time_last_update_unix*1000):''));
+    return lines.join('\n');
+  }catch(e){if(signal?.aborted)throw e;throw Error(fail)}
 }

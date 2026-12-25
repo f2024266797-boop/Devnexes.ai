@@ -10,7 +10,7 @@
  *   { title, snippet, url, domain, favicon, source }
  */
 
-import { readEnv, readLocalStorage, writeLocalStorage, isRealKey, maskKey } from './providers/env.js';
+import { providerFetch, readEnv, readLocalStorage, writeLocalStorage, isRealKey, maskKey } from './providers/env.js';
 
 export function getTavilyKey() {
   const stored = readLocalStorage('devnexes_tavily_key').trim();
@@ -32,6 +32,9 @@ export function getSearchStatus() {
 function normalizeResult(item, source) {
   try {
     const url = new URL(item.url);
+    if(!/^https?:$/.test(url.protocol)||url.username||url.password)return null;
+    url.hash='';
+    for(const key of [...url.searchParams.keys()])if(/^(utm_|fbclid|gclid)/i.test(key))url.searchParams.delete(key);
     return {
       title: String(item.title || url.hostname).slice(0, 180),
       snippet: String(item.snippet || item.content || '').replace(/\s+/g, ' ').slice(0, 500),
@@ -50,7 +53,7 @@ function dedupeResults(list) {
   const out = [];
   for (const item of list) {
     if (!item || !item.url) continue;
-    const key = item.url.replace(/[#?].*$/, '').replace(/\/$/, '');
+    const key = item.url.replace(/\/$/, '');
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item);
@@ -81,18 +84,19 @@ async function searchViaServerless(query, signal) {
 async function searchViaTavilyDirect(query, key, maxResults, signal) {
   if (!key) return [];
   try {
-    const res = await fetch('https://api.tavily.com/search', {
+    const res = await providerFetch(key,'search','https://api.tavily.com/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         api_key: key,
         query,
         search_depth: 'basic',
+        ...(/\b(today|latest news|breaking news|aaj|this week)\b/i.test(query)?{time_range:'week'}:{}),
         include_answer: false,
         include_raw_content: false,
         max_results: maxResults
       }),
-      signal: signal || AbortSignal.timeout(9000)
+      signal: signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)
     });
     if (!res.ok) throw new Error(`Tavily HTTP ${res.status}`);
     const data = await res.json();
@@ -180,7 +184,9 @@ export async function webSearch(query, { signal, maxResults = 6 } = {}) {
   if (!results.length) {
     results = await searchViaTavilyDirect(cleanQuery, getTavilyKey(), maxResults, signal);
   }
-  if (results.length) return dedupeResults(results).slice(0, maxResults);
+  if(results.length)return dedupeResults(results).slice(0,maxResults);
+  signal?.throwIfAborted();
+  if(/\b(today|latest|breaking|current|aaj|live score)\b/i.test(cleanQuery))return [];
 
   // 3. Wikipedia
   results = await searchViaWikipedia(cleanQuery, signal);
@@ -198,9 +204,8 @@ export async function multiSearch(queries = [], { signal, maxResultsPerQuery = 5
   const unique = Array.from(new Set(queries.map(q => String(q || '').trim()).filter(Boolean))).slice(0, 4);
   const settled = await Promise.allSettled(unique.map(q => webSearch(q, { signal, maxResults: maxResultsPerQuery })));
   const merged = [];
-  settled.forEach(outcome => {
-    if (outcome.status === 'fulfilled') merged.push(...outcome.value);
-  });
+  signal?.throwIfAborted();
+  for(let i=0;i<maxResultsPerQuery;i++)for(const r of settled)if(r.status==='fulfilled'&&r.value[i])merged.push(r.value[i]);
   return { results: dedupeResults(merged).slice(0, maxTotal), queries: unique };
 }
 

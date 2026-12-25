@@ -51,6 +51,6 @@ export function imageGenReport({ prompt, url }) {
     '',
     `[Open full size](${url})`,
     '',
-    '_Generated with Pollinations AI._'
+    '_Pollinations image link · availability depends on the provider._'
   ].join('\n');
 }

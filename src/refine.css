@@ -1,0 +1,156 @@
+.dv-workspace .welcome-canvas {background:none}
+.dv-workspace .welcome-inner {max-width:800px;padding-bottom:9vh}
+.welcome-heading {
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;padding-inline:clamp(17px,4.6cqw,40px);margin-bottom:24px;
+}
+.welcome-copy {min-width:0;text-align:left}
+.welcome-copy p {font-size:clamp(15px,2.1cqw,18px);font-weight:500;color:var(--text-2);margin:0 0 6px;overflow-wrap:anywhere}
+.welcome-copy h1 {color:var(--text);font-size:clamp(28px,4.8cqw,41px);line-height:1.15;font-weight:600;letter-spacing:-.047em;text-wrap:balance;margin:0}
+.welcome-copy h1 span {color:var(--accent)}
+.welcome-art {width:29%;color:var(--accent);flex:none;opacity:.82}
+.dv-workspace .compose-wrap .chatbar-theme-hover {
+  box-shadow:0 10px 30px -14px #223a771c,0 2px 4px #14295a04;
+  border-color:color-mix(in srgb,var(--border) 84%,var(--text-3));
+  border-radius:22px;
+  transition:border-color .2s,box-shadow .2s;
+}
+.dv-workspace .compose-wrap .chatbar-theme-hover:focus-within {
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 7%,transparent),0 8px 26px -14px #124bb824;
+  border-color:color-mix(in srgb,var(--accent) 66%,var(--border));
+}
+.dv-workspace .compose-wrap textarea {font-size:16px;letter-spacing:-.01em}
+.dv-workspace .compose-wrap textarea::placeholder,.dv-workspace .rail input::placeholder {color:var(--text-3);opacity:1}
+.compose-actions button[title="Attach image or document"]{background:var(--soft);color:var(--text)}
+.compose-actions button[title="Send message"]:not(:disabled){background:var(--accent);color:var(--panel);box-shadow:none}
+.compose-actions button[title="Send message"]:disabled{background:var(--soft);color:var(--text-3)}
+.compose-actions .model-name{letter-spacing:-.01em;max-width:115px}
+.dv-workspace .topline button[title$="Code Canvas"]{border:0;border-radius:10px;font-size:13px;color:var(--text-2);padding:0 10px}
+.dv-workspace .rail .brand {margin-bottom:12px}
+.dv-workspace .rail .new {color:var(--accent-strong);background:var(--panel);border-radius:12px;padding:11px 13px;box-shadow:0 2px 3px #15347105}
+.dv-workspace .rail label {gap:8px;font-size:13px;padding:10px 11px}
+.dv-workspace .rail kbd {margin-left:auto;font:500 11px var(--ui-type);color:var(--text-3);border:1px solid var(--border);border-radius:6px;padding:2px 5px;white-space:nowrap}
+.dv-workspace .rail label:focus-within kbd {display:none}
+.dv-workspace .rail nav>div.selected {box-shadow:none;background:color-mix(in srgb,var(--accent) 10%,var(--soft))}
+.dv-workspace .rail nav>div:not(.selected)>button:first-child svg {color:var(--text-3)}
+.dv-workspace .rail nav>div>button:first-child {font-weight:450}
+.dv-workspace .rail nav>div.selected>button:first-child {font-weight:600}
+.dv-workspace .rail .account b{background:var(--accent-soft);color:var(--accent-strong);width:32px;height:32px}
+.dv-workspace .author {gap:7px;font-size:14px;margin-bottom:9px}
+.dv-workspace .author img {height:23px;width:23px}
+.dv-workspace .user-bubble {border-radius:19px 19px 6px 19px;padding:12px 17px}
+.dv-workspace :is(.rail,.compose-actions,.topline) button:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+@media (hover:none){.rail kbd{display:none}}
+@container chat (max-width:610px){
+  .welcome-heading{position:relative;display:block;padding:0 6cqw;margin-bottom:21px}
+  .welcome-art{position:absolute;right:5cqw;top:-22px;width:clamp(88px,28cqw,130px)}
+  .welcome-copy p{max-width:62%;margin-bottom:9px}
+  .welcome-copy h1{font-size:clamp(23px,7.5cqw,34px)}
+  .dv-workspace .compose-actions{padding-inline:9px}
+  .dv-workspace .compose-actions .model-name{max-width:clamp(56px,23cqw,100px)}
+  .dv-workspace .compose-actions button[title^="Answer length"] span{display:none}
+  .dv-workspace .compose-wrap .chatbar-theme-hover{border-radius:19px}
+  .dv-workspace .compose-actions button[title$="message"]{width:35px;height:35px}
+}
+@container chat (max-width:355px){
+  .dv-workspace .compose-actions .model-name{max-width:52px}
+  .dv-workspace .compose-actions>div {gap:0}
+  .compose-actions>div>button,.compose-actions>div>div>button {margin-inline:0}
+}
+@media(max-height:490px){
+  .welcome-heading{margin:14px 0}
+  .welcome-copy p,.welcome-art{display:none}
+  .dv-workspace .welcome-inner{padding-bottom:8px}
+}
+.chat-viewport{position:relative;display:flex;flex:1;min-height:0;min-width:0}
+.chat-viewport>.custom-scrollbar{overflow-anchor:none;overscroll-behavior-y:contain;scroll-behavior:auto}
+.chat-viewport .messages-wrapper{position:relative;padding-block:clamp(14px,2.5cqw,22px) 52px;box-sizing:border-box}
+.chat-viewport .messages-wrapper>[data-sender="user"]:not(:first-child){
+  padding-block-start:0;margin-block-start:32px;
+}
+.chat-viewport .messages-wrapper>[data-sender="user"]{margin-block-end:14px}
+.chat-viewport .messages-wrapper>[data-sender="assistant"]{margin-block-end:0}
+.dv-workspace .chat-viewport .user-bubble{background:color-mix(in srgb,var(--accent) 8%,var(--panel))!important;border:1px solid color-mix(in srgb,var(--accent) 10%,transparent);line-height:1.6}
+.dv-workspace .chat-viewport .dv-answer{line-height:1.68}
+.dv-workspace .topline .chat-jump {
+  min-height:34px;min-width:34px;justify-content:center;gap:6px;
+  padding:6px 11px;background:var(--accent-soft);color:var(--accent-strong);
+  font:500 12px var(--ui-type);border-radius:99px;white-space:nowrap;
+}
+.dv-workspace .topline .chat-jump:hover{background:var(--tint);color:var(--accent)}
+.chat-jump[data-jump="back"] svg{transform:rotate(180deg)}
+@container chat (max-width:540px){
+  .dv-workspace .topline .chat-jump{padding:6px;min-height:36px;min-width:36px}
+  .chat-jump span{display:none}
+  .chat-viewport .messages-wrapper>[data-sender="user"]{margin-block-end:10px}
+}
+@media(prefers-reduced-motion:reduce){.chat-viewport .animate-bubble-in{animation:none}}
+
+
+/* Phone reading scale and touch targets. Keep desktop and code previews independent. */
+@media screen and (max-width:767px){
+  .dv-workspace{
+    --phone-body:clamp(1.0625rem,4.35vw,1.125rem);
+    --phone-control:clamp(38px,10.8vw,44px);
+  }
+  .dv-workspace .topline{height:58px;gap:6px;padding-inline:10px}
+  .dv-workspace .topline strong,.dv-workspace .chat-viewport .author{font-size:16px}
+  .dv-workspace .topline button,.dv-workspace .topline button.chat-jump{min-width:41px;min-height:41px;justify-content:center}
+  .dv-workspace .topline button svg{width:20px;height:20px}
+  .dv-workspace .chat-viewport .author img{width:28px;height:28px}
+  .dv-workspace .welcome-copy p{font-size:17px}
+  .dv-workspace .welcome-copy h1{font-size:clamp(27px,8vw,37px)}
+  .dv-workspace .chat-viewport .user-bubble,.dv-workspace .chat-viewport .dv-answer,
+  .dv-workspace .chat-viewport .dv-answer .markdown-body,.dv-workspace .compose-wrap textarea,
+  .dv-workspace .user-bubble textarea{font-size:var(--phone-body);line-height:1.6}
+  .dv-workspace .dv-answer .markdown-body :is(p,li){font-size:inherit;line-height:1.62}
+  .dv-workspace .dv-answer .markdown-body h1{font-size:1.46em}
+  .dv-workspace .dv-answer .markdown-body h2{font-size:1.29em}
+  .dv-workspace .dv-answer .markdown-body h3{font-size:1.14em}
+  .dv-workspace .dv-answer .markdown-body h4{font-size:1.05em}
+  .dv-workspace .dv-answer .av-grid :is(.av-name,.av-detail),.dv-workspace .dv-answer .sheet :is(p,li),
+  .dv-workspace .practice button,.dv-workspace .dv-answer .av-note{font-size:16px}
+  .dv-workspace .dv-answer .av-grid .av-name{font-size:17px}
+  .dv-workspace .dv-answer .av-grid .av-price{font-size:20px}
+  .dv-workspace .dv-answer .av-grid :is(small,.av-name>span),.dv-workspace .dv-answer td:before{font-size:13px}
+  .dv-workspace .dv-answer :is(td,th),.dv-workspace .agent-table :is(td,th),
+  .dv-workspace :is(.run-summary,.run-file,.dv-activity button,.activity-note,.dv-activity li,.reply-draft,.reply-origin,.source-preview a){font-size:15px}
+  .dv-workspace :is(.response-actions,.table-actions,.selection-tools) :is(button,summary),
+  .dv-workspace .table-actions figure{font-size:14px}
+  .dv-workspace .response-actions button,.dv-workspace [data-sender=user] button[title]{min-height:38px;min-width:38px;display:inline-flex;align-items:center;justify-content:center}
+  .dv-workspace .response-actions button svg,.dv-workspace [data-sender=user] button[title] svg,.dv-workspace .table-actions button svg{width:18px;height:18px}
+  .dv-workspace .table-actions select,.dv-workspace aside.rail.library:has(nav) input{font-size:16px}
+  .dv-workspace .compose-actions{padding-inline:8px}
+  .dv-workspace .compose-actions :is(button[title^="Attach"],button.fmt-btn,button[title$="message"],button[title^="Stop"]){
+    width:var(--phone-control);height:var(--phone-control);flex-shrink:0;justify-content:center
+  }
+  .dv-workspace .compose-actions :is(button[title^="Attach"],button.fmt-btn,button[title$="message"],button[title^="Stop"]) svg{height:20px;width:20px;flex:none}
+  .dv-workspace .compose-actions button[title*="Switch chat model"]{font-size:14px;height:var(--phone-control);padding-inline:6px;gap:4px}
+  .dv-workspace .compose-actions .model-name{max-width:clamp(86px,calc(100vw - 284px),106px)}
+  .dv-workspace .compose-actions .fmt-menu{width:180px;max-height:50dvh;overflow:auto}
+  .dv-workspace .compose-actions :is(.fmt-menu,.bottom-full) button{font-size:15px;min-height:44px}
+  .dv-workspace .compose-actions .fmt-menu button svg{width:17px;height:17px}
+  .dv-workspace .compose-actions button[title*="Switch chat model"]+.bottom-full{width:min(300px,100vw - 84px);max-height:52dvh}
+  .dv-workspace .compose-actions .bottom-full button>span>span{font-size:11px}
+  .dv-workspace aside.rail.library:has(nav) .brand button{min-width:40px;min-height:40px;justify-content:center}
+  .dv-workspace aside.rail.library:has(nav) button[title="Settings"]{font-size:16px}
+  .dv-workspace aside.rail.library:has(nav){width:min(86vw,330px)!important}
+  .dv-workspace aside.rail.library:has(nav) .brand{font-size:18px}
+  .dv-workspace aside.rail.library:has(nav) :is(.new,nav>div>button:first-child){font-size:16px;min-height:47px}
+  .dv-workspace aside.rail.library:has(nav) nav .rail-group,.dv-workspace aside.rail.library:has(nav) :is(.library-list summary,.library-list button){font-size:14px}
+  .dv-workspace aside.rail.library:has(nav) :is(.chat-options,.option-list)>button{height:40px;width:36px}
+  .dv-workspace aside.rail.library:has(nav) button svg{width:18px;height:18px;flex:none}
+}
+@media screen and (max-width:390px){
+  .dv-workspace .compose-actions button[title*="Switch chat model"]+.bottom-full button{display:grid;gap:5px;justify-items:start}
+}
+@media screen and (max-width:360px){
+  .dv-workspace .compose-actions>div{gap:0}
+  .dv-workspace .compose-actions>div>*{margin-inline:0}
+  .dv-workspace .compose-actions{padding-inline:6px}
+  .dv-workspace .topline{padding-inline:6px}
+}
+@media screen and (max-width:767px) and (max-height:500px){
+  .dv-workspace .topline{height:46px}
+  .dv-workspace .compose-wrap textarea{max-height:26dvh}
+}

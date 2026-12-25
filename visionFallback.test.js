@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {streamRouted} from './src/services/aiRouter.js';
+import {saveGroqApiKeys} from './src/services/providers/groqProvider.js';
+import {saveOpenRouterKey,saveVisionBackup} from './src/services/providers/openRouter.js';
+
+test('vision backup is optional and limited to the current image',async t=>{
+ const storage=new Map();
+ const descriptor=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
+ const original=globalThis.fetch;
+ t.after(()=>{globalThis.fetch=original;if(descriptor)Object.defineProperty(globalThis,'localStorage',descriptor);else delete globalThis.localStorage});
+ saveGroqApiKeys(['gsk_'+'a'.repeat(40)]);
+ saveOpenRouterKey('sk-or-v1-'+'b'.repeat(44));
+ let calls=[],status=429,backupStatus=200;
+ globalThis.fetch=async(url,opts)=>{
+   if(!String(url).includes('openrouter.ai'))return new Response('requests per day',{status});
+   calls.push(JSON.parse(opts.body));
+   return Response.json({choices:[{message:{content:'Test result'},finish_reason:'stop'}]},{status:backupStatus});
+ };
+ const request={task:'vision',userMessage:'image dekho',image:'data:image/png;base64,YWJj',systemPrompt:'private profile',history:[{role:'user',content:'private history'}]};
+ await assert.rejects(streamRouted(request),e=>e.visionSetup&&e.dailyLimit&&/API Keys/.test(e.message));
+ assert.equal(calls.length,0);
+ assert.ok(saveVisionBackup(true));
+ const chunks=[];
+ const result=await streamRouted({...request,onChunk:(d,full,meta)=>chunks.push([full,meta.provider])});
+ assert.equal(result.provider,'openrouter');
+ assert.deepEqual(chunks,[['Test result','openrouter']]);
+ assert.equal(calls[0].model,'openrouter/free');
+ assert.equal(calls[0].messages[1].content[1].image_url.url,request.image);
+ assert.doesNotMatch(JSON.stringify(calls[0]),/private history|private profile/);
+ await assert.rejects(streamRouted({...request,userMessage:'local only'}));
+ await assert.rejects(streamRouted({...request,signal:AbortSignal.abort()}));
+ status=400;
+ await assert.rejects(streamRouted(request));
+ assert.equal(calls.length,1);
+ status=503;backupStatus=429;
+ await assert.rejects(streamRouted(request),e=>e.visionIssue&&!e.visionSetup&&!e.message.includes('429'));
+ assert.equal(calls.length,2);
+});

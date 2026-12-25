@@ -1,9 +1,12 @@
+import Attachments from './Attachments';
+import FilesDialog from './FilesDialog';
+import {FolderOpen} from 'lucide-react';
+import {readBundle,editable} from '../services/tools/archive';
 import React, { useState, useRef, useEffect, memo } from 'react';
 import { 
+  Gauge,
   Globe, 
   Code2, 
-  HelpCircle, 
-  ArrowRight, 
   X, 
   ChevronDown, 
   Check, 
@@ -12,8 +15,7 @@ import {
   Sparkles,
   Square,
   Plus,
-  AlignLeft,
-  FileText
+  AlignLeft
 } from 'lucide-react';
 import { readDocumentFile } from '../services/tools/documentReader';
 
@@ -24,7 +26,7 @@ const SLASH_COMMANDS = [
     id: 'google',
     tag: '/google',
     aliases: ['/google', '/search'],
-    name: 'Google Search',
+    name: 'Web search',
     description: 'Live real-time web search grounding',
     icon: Globe,
     action: 'google'
@@ -67,10 +69,6 @@ const PROVIDER_META = {
     label: 'Gemini',
     className: 'bg-sky-50 text-sky-600 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-900/60'
   },
-  ollama: {
-    label: 'Local',
-    className: 'bg-emerald-50 text-emerald-600 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900/60'
-  }
 };
 
 function ProviderTag({ provider }) {
@@ -84,11 +82,12 @@ function ProviderTag({ provider }) {
 }
 
 function ChatInput({
+  clarification,reply,onCancelReply,
   onSendMessage,
   isLoading,
   isDarkMode,
-  activeClarification,
   selectedModel,
+  agentTraceMode, onToggleAgentTraceMode,
   onSelectModel,
   availableModels = [],
   isWebSearchActive,
@@ -100,6 +99,7 @@ function ChatInput({
   onStopGeneration
 }) {
   const [text, setText] = useState('');
+  const [toolsOpen,setToolsOpen]=useState(false);
   const [attachedImage, setAttachedImage] = useState(null);
   const [attachedDocuments, setAttachedDocuments] = useState([]);
   const [documentError, setDocumentError] = useState('');
@@ -108,6 +108,9 @@ function ChatInput({
   const [isSlashMenuForced, setIsSlashMenuForced] = useState(false);
   const [selectedSlashIndex, setSelectedSlashIndex] = useState(0);
   const textareaRef = useRef(null);
+  const [desk,setDesk]=useState(null);
+  const [readStatus,setReadStatus]=useState('');
+  const [reading,setReading]=useState(false);
   const fileInputRef = useRef(null);
   const modelDropdownRef = useRef(null);
   const slashMenuRef = useRef(null);
@@ -202,18 +205,32 @@ function ChatInput({
       reader.readAsDataURL(file);
       return;
     }
+    setReading(true);setReadStatus('Reading file…');
     try {
-      const document = await readDocumentFile(file);
+      let document;
+      if(editable(file.name)&&file.size<=1000000){
+        const selection=await readBundle([file]);
+        document={...selection,text:(await file.text()).slice(0,24000),truncated:file.size>24000,kind:file.name.split('.').pop().toLowerCase()};
+      }else document = /\.zip$/i.test(file.name)?await readBundle([file]):await readDocumentFile(file,setReadStatus);
+      document.bytes=file.size;
       setAttachedDocuments(previous => [...previous.filter(item => item.name !== document.name), document].slice(0, 3));
       setAttachedImage(null);
     } catch (error) {
       setDocumentError(String(error?.message || error).slice(0, 180));
-    }
+    }finally{setReading(false);setReadStatus('')}
   };
 
+  async function loadBundle(files){
+    setReading(true);setDocumentError('');
+    try{const bundle=await readBundle(files);setAttachedDocuments([bundle]);setAttachedImage(null)}
+    catch(e){setDocumentError(e.message)}
+    finally{setReading(false)}
+  }
   const handleFileChange = (e) => {
     const files = Array.from(e.target.files || []);
-    files.forEach(file => handleProcessFile(file));
+    if(files.length>1||files[0]?.webkitRelativePath||/\.zip$/i.test(files[0]?.name||''))loadBundle(files);
+    else if(files.length)handleProcessFile(files[0]);
+    e.target.value='';
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -243,6 +260,7 @@ function ChatInput({
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
+    if(e.dataTransfer.files.length>1||/\.zip$/i.test(e.dataTransfer.files[0]?.name||'')){loadBundle([...e.dataTransfer.files]);return}
     const file = e.dataTransfer.files?.[0];
     if (file) handleProcessFile(file);
   };
@@ -251,14 +269,11 @@ function ChatInput({
     if (e) e.preventDefault();
     setIsSlashMenuForced(false);
     const cleanText = text.trim();
-    if ((!cleanText && !attachedImage && !attachedDocuments.length) || isLoading) return;
+    if (reading || (!cleanText && !attachedImage && !attachedDocuments.length) || isLoading) return;
 
-    const finalPrompt = cleanText || (attachedDocuments.length
-      ? 'Summarize the attached document(s) and extract the key points.'
-      : 'Please analyze this screenshot / image in full detail.');
     const finalImage = attachedImage ? attachedImage.url : null;
 
-    onSendMessage(finalPrompt, finalImage, attachedDocuments);
+    onSendMessage(cleanText, finalImage, attachedDocuments,attachedImage?.name); setToolsOpen(false);
     setText('');
     setAttachedImage(null);
     setAttachedDocuments([]);
@@ -299,60 +314,32 @@ function ChatInput({
     }
   };
 
-  const canSend = (text.trim().length > 0 || !!attachedImage || attachedDocuments.length > 0) && !isLoading;
+  const canSend = !reading && (text.trim().length > 0 || !!attachedImage || attachedDocuments.length > 0) && !isLoading;
   const currentModelObj = availableModels.find(m => m.id === selectedModel) || availableModels[0] || { name: selectedModel || 'Connecting…' };
 
   return (
-    <div className="px-3 sm:px-6 md:px-8 pb-3.5 sm:pb-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1 sm:pt-1.5 w-full max-w-3xl mx-auto transition-all shrink-0 relative z-30">
+    <div className="compose-wrap px-3 sm:px-6 md:px-8 pb-3.5 sm:pb-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1 sm:pt-1.5 w-full max-w-3xl mx-auto transition-all shrink-0 relative z-30">
 
+      {reply&&<div className="reply-draft"><span>↳ {reply.text.slice(0,240)}</span><button aria-label="Cancel reply" onClick={onCancelReply}>×</button></div>}
+      {clarification&&<section className="clarify" aria-live="polite">
+        <strong>{clarification.question}</strong>
+        {clarification.options?.map((opt,i)=><button type="button" key={i} onClick={()=>onSendMessage(opt)}>{opt}</button>)}
+      </section>}
+      {desk&&<FilesDialog source={desk} onClose={()=>setDesk(null)} onAttach={doc=>{
+        setAttachedDocuments(prev=>prev.some(d=>d.id===desk.id&&d.id)?prev.map(d=>d.id===desk.id?doc:d):[...prev,doc].slice(-3));
+        setAttachedImage(null);setDocumentError('');
+      }}/>}
+      {reading&&<div role="status">{readStatus||'Reading files…'}</div>}
+      {attachedDocuments.some(d=>d.kind==='folder'||d.kind==='zip')&&<div className="px-3 py-1 text-xs">Names and excerpts may be sent to AI providers. When you request image analysis, selected pictures go to Groq.</div>}
       {/* Hidden file input for screenshot / image upload */}
       <input
         type="file"
         ref={fileInputRef}
         onChange={handleFileChange}
         multiple
-        accept="image/png,image/jpeg,image/jpg,image/webp,image/gif,.pdf,.docx,.txt,.md,.csv,.tsv,.json"
+        accept="image/png,image/jpeg,image/jpg,image/webp,image/gif,.pdf,.docx,.xlsx,.zip,.txt,.md,.csv,.tsv,.json,.js,.ts,.css,.html,.py,.jsx,.tsx,.xml,.yaml,.sql"
         className="hidden"
       />
-
-      {/* Attached Clarification / Quick Options Dock Above Chatbar */}
-      {activeClarification && activeClarification.options && activeClarification.options.length > 0 && (
-        <div className="mb-2.5 p-3.5 sm:p-4 rounded-2xl bg-[var(--panel)] border border-blue-200/80 dark:border-blue-900/70 shadow-xs animate-step-reveal">
-          <div className="flex items-start space-x-2.5 mb-2.5">
-            <div className="w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
-              <HelpCircle size={13} />
-            </div>
-            <div>
-              <p className="text-[13px] sm:text-[14.5px] font-semibold text-ink-900 dark:text-ink-50 leading-snug break-words">
-                {activeClarification.question || 'Please select an option or write your custom request:'}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2">
-            {activeClarification.options.map((opt, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => onSendMessage(opt)}
-                className={`w-full text-left p-2.5 sm:p-3 rounded-lg sm:rounded-xl text-[12.5px] sm:text-[13.5px] font-medium border transition-all cursor-pointer flex items-center justify-between group active:scale-[0.99] ${
-                  isDarkMode
-                    ? 'bg-[var(--panel)] hover:bg-[var(--hover)] border-ink-700/80 text-ink-200 hover:text-white hover:border-blue-500'
-                    : 'bg-ink-50 hover:bg-blue-50/80 border-ink-200/90 text-ink-800 hover:text-blue-600 hover:border-blue-300 shadow-2xs'
-                }`}
-              >
-                <div className="flex items-start space-x-2.5 min-w-0 pr-2">
-                  <span className="w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-md text-[11px] sm:text-xs font-mono font-bold flex items-center justify-center bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5">
-                    {String.fromCharCode(65 + i)}
-                  </span>
-                  <span className="leading-snug break-words">{opt}</span>
-                </div>
-                <ArrowRight size={13} className="text-ink-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Main input container */}
       <div
@@ -457,34 +444,8 @@ function ChatInput({
           </div>
         )}
 
-        {/* Attached Document Preview Pills */}
-        {attachedDocuments.map((document, index) => (
-          <div key={`${document.name}-${index}`} className="mx-3.5 sm:mx-4 mt-3 p-1.5 pl-2 pr-2.5 rounded-xl bg-[var(--soft)] border border-[var(--border)] flex items-center justify-between gap-2 max-w-sm animate-smooth-expand">
-            <div className="flex items-center space-x-2 min-w-0">
-              <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/50 flex items-center justify-center shrink-0">
-                <FileText size={14} />
-              </span>
-              <div className="min-w-0 truncate">
-                <p className="text-xs sm:text-sm font-semibold text-ink-800 dark:text-ink-200 truncate leading-tight">
-                  {document.name}
-                </p>
-                <p className="text-[10px] text-ink-500 dark:text-ink-400 font-mono">
-                  {String(document.kind || 'file').toUpperCase()} · {Math.max(1, Math.round(document.text.length / 1000))}k chars
-                  {document.pages ? ` · ${document.pages} pages` : ''}
-                  {document.truncated ? ' · trimmed' : ''}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setAttachedDocuments(previous => previous.filter((_, itemIndex) => itemIndex !== index))}
-              className="p-1 rounded-lg text-ink-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-              title="Remove document"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        ))}
+        <Attachments files={attachedDocuments} onOpen={setDesk}
+          onRemove={index=>setAttachedDocuments(prev=>prev.filter((_,i)=>i!==index))}/>
 
         {/* Document read error */}
         {documentError && (
@@ -496,6 +457,9 @@ function ChatInput({
           </div>
         )}
 
+          {agentTraceMode && <div className="flex flex-wrap gap-1 px-4 pt-2">
+          {agentTraceMode && <button className="fmt-chip" type="button" onClick={onToggleAgentTraceMode}>Deep Think <X size={12}/></button>}
+        </div>}
         {/* Textarea — Perfectly proportioned vertically for comfortable typing */}
         <textarea
           ref={textareaRef}
@@ -503,7 +467,7 @@ function ChatInput({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          placeholder="Message Devnexes AI..."
+          aria-label="Message Devnexes AI" placeholder="Ask anything…"
           rows={2}
           className={`w-full px-4 sm:px-5 pt-4 pb-1.5 bg-transparent resize-none border-0 focus:outline-none text-[15px] sm:text-[16px] leading-relaxed custom-scrollbar min-h-[58px] sm:min-h-[66px] max-h-56 font-sans ${
             isDarkMode
@@ -518,13 +482,13 @@ function ChatInput({
             {isWebSearchActive && (
               <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-blue-50 dark:bg-blue-950/70 border border-blue-200/90 dark:border-blue-900 text-blue-700 dark:text-blue-300">
                 <Globe size={12} />
-                <span>Google Search</span>
+                <span>Web search</span>
                 {onToggleWebSearch && (
                   <button 
                     type="button" 
                     onClick={onToggleWebSearch} 
                     className="hover:bg-blue-200/70 dark:hover:bg-blue-900 rounded-full p-0.5 ml-0.5 cursor-pointer"
-                    title="Remove Google Search filter"
+                    title="Remove Web search filter"
                   >
                     <X size={10} />
                   </button>
@@ -533,7 +497,7 @@ function ChatInput({
             )}
             {isCanvasCodeActive && (
               <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-blue-50 dark:bg-blue-950/70 border border-blue-200/90 dark:border-blue-900 text-blue-700 dark:text-blue-300">
-                <Code2 size={12} />
+                <span>Gemini · Code</span>
                 <span>Canvas Code</span>
                 {onToggleCanvasCode && (
                   <button 
@@ -551,7 +515,7 @@ function ChatInput({
         )}
 
         {/* Bottom toolbar */}
-        <div className="flex items-center justify-between px-2.5 sm:px-3 pb-2 sm:pb-2.5 pt-0.5">
+        <div className="compose-actions flex items-center justify-between px-2.5 sm:px-3 pb-2 sm:pb-2.5 pt-0.5">
 
           {/* Left: Attach Button */}
           <div className="flex items-center space-x-1">
@@ -563,10 +527,19 @@ function ChatInput({
                   ? 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/70'
                   : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--hover)]'
               }`}
-              title="Attach image or document"
+              aria-label="Attach image or document" title="Attach image or document"
             >
               <Plus size={19} strokeWidth={1.8} />
             </button>
+            <button className="fmt-btn" type="button" title="Files, folders and ZIP" aria-label="Files, folders and ZIP" onClick={()=>setDesk(attachedDocuments.find(d=>d.kind==='zip'||d.kind==='folder')||{})}><FolderOpen size={17}/></button>
+            <div className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setToolsOpen(false)}}>
+              <button className="fmt-btn" type="button" title="Tools" aria-expanded={toolsOpen} onClick={()=>setToolsOpen(!toolsOpen)} onKeyDown={e=>{if(e.key==='Escape')setToolsOpen(false)}}><Sparkles size={16}/></button>
+              {toolsOpen && <div className="fmt-menu">{[
+                ['Web search',Globe,isWebSearchActive,onToggleWebSearch],
+                ['Code panel',Code2,isCanvasCodeActive,onToggleCanvasCode],
+                ['Deep Think',Brain,agentTraceMode,onToggleAgentTraceMode]
+              ].map(([name,Icon,active,toggle])=><button key={name} type="button" aria-pressed={active} onClick={()=>{if(name==='Code panel' && isWebSearchActive)onToggleWebSearch();if(name==='Web search' && isCanvasCodeActive)onToggleCanvasCode();toggle();setToolsOpen(false);textareaRef.current?.focus()}}><Icon size={15}/>{name}{active&&<Check size={13}/>}</button>)}<button type="button" disabled={isLoading||isCanvasCodeActive} title="Download sample up to 25 MB" onClick={()=>{setToolsOpen(false);onSendMessage("Check my internet speed")}}><Gauge size={15}/>Speed test</button></div>}
+            </div>
           </div>
 
           {/* Right: Model Selector & Send Button */}
@@ -595,16 +568,15 @@ function ChatInput({
                       ? 'bg-[var(--hover)] border-transparent text-[var(--text)]'
                       : 'bg-transparent border-transparent text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--hover)]'
                   }`}
-                  title={`${currentModelObj.name}${currentModelObj.provider ? ` · ${PROVIDER_META[currentModelObj.provider]?.label || currentModelObj.provider}` : ''} — Switch Model`}
+                  title={`${currentModelObj.name}${currentModelObj.provider ? ` · ${PROVIDER_META[currentModelObj.provider]?.label || currentModelObj.provider}` : ''} — Switch chat model · Code always uses Gemini`}
                 >
-                  <span className="truncate max-w-[120px] sm:max-w-none">{currentModelObj.name}</span>
-                  <ProviderTag provider={currentModelObj.provider} />
+                  <span className="model-name truncate max-w-[56px] sm:max-w-[100px]">{currentModelObj.name}</span>
                   <ChevronDown size={12} className={`opacity-50 shrink-0 transition-transform duration-200 ${isModelDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {/* Dropdown menu - opens upwards so it is always 100% visible and never clipped */}
                 {isModelDropdownOpen && (
-                  <div className={`absolute bottom-full right-0 mb-2 w-64 sm:w-72 max-h-72 overflow-y-auto custom-scrollbar rounded-2xl border p-1.5 shadow-2xl z-50 animate-fade-in ${
+                  <div className={`absolute bottom-full right-0 mb-2 w-[min(14rem,65vw)] sm:w-64 max-h-72 overflow-y-auto custom-scrollbar rounded-2xl border p-1.5 shadow-2xl z-50 animate-fade-in ${
                     isDarkMode
                       ? 'bg-[var(--panel)] border-ink-700/80 text-ink-200 shadow-[0_16px_44px_rgba(0,0,0,0.55)]'
                       : 'bg-[var(--panel)] border-[var(--border)] text-ink-800 shadow-[0_16px_44px_rgba(15,23,42,0.14)]'

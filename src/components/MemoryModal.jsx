@@ -71,14 +71,14 @@ export default function MemoryModal({ isOpen, onClose, memories = [], onAdd, onR
             ))}
           </div>
 
-          {memories.length > 0 && (
+          {(
             <button type="button" onClick={onClear} className="text-[11.5px] font-medium text-rose-500 hover:text-rose-600 transition-colors cursor-pointer">
-              Clear all memory
+              Clear memories and learned style preferences
             </button>
           )}
 
           <p className="text-[10.5px] leading-snug text-[var(--text-4)]">
-            Stored locally in your browser. Say "remember that…" in chat and it is saved automatically.
+            Saved in this browser. Repeated language and layout requests help adapt later replies. Clearing memory resets these preferences.
           </p>
         </div>
       </div>

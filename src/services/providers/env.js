@@ -7,7 +7,23 @@
 
 import { scopedKey } from '../userStorage.js';
 
+
+const prefix = 'devnexes-server-slot-';
+export function providerFetch(key,model,url,options) {
+  if (!key.startsWith(prefix)) return fetch(url,options);
+  return fetch('/api/local-provider', {
+    method:'POST', headers:{'Content-Type':'application/json'}, signal:options.signal,
+    body:JSON.stringify({slot:key.slice(prefix.length),model,body:JSON.parse(options.body)})
+  });
+}
+
 export function readEnv(name) {
+  if (typeof __CLOUD_MODELS__ !== 'undefined' && __CLOUD_MODELS__[name]) return __CLOUD_MODELS__[name];
+  if (typeof __LOCAL_SLOTS__ !== 'undefined' && ['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+    const match = /^(GROQ|GEMINI|TAVILY|OPENROUTER)_API_KEY(?:_([123]))?$/.exec(name);
+    const slot = match && match[1].toLowerCase() + (match[2] || '1');
+    if (slot && __LOCAL_SLOTS__.includes(slot)) return prefix+slot;
+  }
   try {
     if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[name]) {
       return String(import.meta.env[name]).trim();
@@ -50,6 +66,7 @@ export function isRealKey(key) {
 
 /** Mask a secret for status UIs (never returns the full key or a long prefix) */
 export function maskKey(key) {
+  if (key?.startsWith(prefix)) return 'Server configured';
   if (!key) return '';
   const value = String(key);
   if (value.length <= 8) return '••••••••';

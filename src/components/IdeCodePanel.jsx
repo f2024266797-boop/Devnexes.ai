@@ -16,7 +16,7 @@ import {
  * real-time line counters, file export/download, syntax gutter, and status bar.
  */
 export default function IdeCodePanel({ 
-  isOpen, 
+  isOpen, writing, onStop,
   onClose, 
   code, 
   title, 
@@ -24,6 +24,7 @@ export default function IdeCodePanel({
   onOpenPreview 
 }) {
   const [copied, setCopied] = useState(false);
+  const [previewWidth,setPreviewWidth]=useState('fit');
   const [activeTab, setActiveTab] = useState('code'); // 'code' | 'preview'
   const editorRef = useRef(null);
 
@@ -39,7 +40,7 @@ export default function IdeCodePanel({
       editorRef.current.scrollTop = editorRef.current.scrollHeight;
     }
   }, [cleanCode, activeTab]);
-
+  useEffect(() => { if (isOpen || writing) setActiveTab('code'); }, [isOpen, writing, title]);
   if (!isOpen) return null;
 
   const handleCopy = () => {
@@ -88,7 +89,7 @@ export default function IdeCodePanel({
   const formattedSize = byteSize > 1024 ? `${(byteSize / 1024).toFixed(1)} KB` : `${byteSize} B`;
 
   return (
-    <div className="fixed inset-0 z-50 lg:relative lg:inset-auto lg:z-20 lg:w-1/2 xl:w-7/12 flex-1 h-full bg-[var(--surface)] dark:bg-[var(--panel)] border-l border-ink-200 dark:border-ink-800 flex flex-col overflow-hidden select-none transition-all duration-300 animate-fade-in shadow-2xl lg:shadow-none font-sans">
+    <div data-testid="code-panel" className="fixed inset-y-0 right-0 w-[96%] z-50 md:relative md:inset-auto md:z-20 md:w-1/2 xl:w-[55%] shrink-0 min-w-0 h-full bg-[var(--surface)] dark:bg-[var(--panel)] border-l border-ink-200 dark:border-ink-800 flex flex-col overflow-hidden select-none transition-all duration-300 animate-fade-in shadow-2xl lg:shadow-none font-sans">
       
       {/* ── Top Bar / Tab Strip with Mirror Effect ─────────────────────────────────── */}
       <div className="relative h-11 sm:h-12 px-2.5 sm:px-4 bg-[var(--soft)] dark:bg-[var(--soft)] backdrop-blur-md border-b border-ink-200 dark:border-ink-800 flex items-center justify-between shrink-0 overflow-hidden">
@@ -185,6 +186,7 @@ export default function IdeCodePanel({
       </div>
 
       {/* ── Main Workbench Body ──────────────────────────────────── */}
+      {writing && <div role="status" className="flex items-center justify-between text-xs px-4 py-2 bg-blue-500/10"><span>Gemini · Writing code…</span><button className="text-red-500 font-semibold" onClick={onStop}>Stop</button></div>}
       <div className="flex-1 relative overflow-hidden flex flex-col">
 
         {/* Tab 1: Code View */}
@@ -204,7 +206,7 @@ export default function IdeCodePanel({
 
                 {/* Code Body */}
                 <div className="flex-1 overflow-x-auto text-ink-800 dark:text-ink-100 font-mono">
-                  <pre className="whitespace-pre font-mono leading-relaxed">{cleanCode}</pre>
+                  <pre className="whitespace-pre font-mono leading-[19px] sm:leading-[20px]">{cleanCode}</pre>
                 </div>
               </div>
             ) : (
@@ -214,7 +216,7 @@ export default function IdeCodePanel({
                 </div>
                 <h3 className="text-xs sm:text-sm font-semibold text-ink-700 dark:text-ink-300">Code Canvas Workspace</h3>
                 <p className="text-[11px] sm:text-xs text-ink-500 max-w-xs leading-normal">
-                  Ask Devnexes AI to create web apps, UI components, scripts, or algorithms. The generated code will appear here live.
+                  {writing ? 'Waiting for the first lines from Gemini…' : 'Use /code to start a file with Gemini. Your source appears only here.'}
                 </p>
               </div>
             )}
@@ -224,12 +226,17 @@ export default function IdeCodePanel({
         {/* Tab 2: Live HTML Preview */}
         {activeTab === 'preview' && isWebPreviewable && (
           <div className="flex-1 bg-white dark:bg-[var(--panel)] flex flex-col overflow-hidden">
-            <iframe
+            <div className="size-picker">
+              {['fit','375','768','1280'].map((size,i)=><button key={size} aria-pressed={size===previewWidth} onClick={()=>setPreviewWidth(size)}>{['Fit','Mobile','Tablet','Desktop'][i]}</button>)}
+            </div>
+            <div className="preview-viewport">
+            <iframe style={{width:previewWidth==='fit'?'100%':previewWidth+'px',maxWidth:'none',height:'100%',marginInline:'auto'}}
               srcDoc={cleanCode}
               title="Live Code Preview"
-              sandbox="allow-scripts allow-modals allow-forms allow-same-origin"
+              sandbox="allow-scripts allow-modals allow-forms"
               className="w-full flex-1 border-0 bg-white"
             />
+            </div>
           </div>
         )}
 
@@ -240,7 +247,7 @@ export default function IdeCodePanel({
         <div className="flex items-center space-x-2.5">
           <span className="flex items-center space-x-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Ready</span>
+            <span>{writing ? 'Writing' : 'Ready'}</span>
           </span>
           <span>{lineCount} lines</span>
           <span>{formattedSize}</span>

@@ -2,7 +2,7 @@
  * Devnexes AI — Response Standard ("Devnexes Format")
  * ------------------------------------------------------------------
  * One place that defines how every user-facing answer is written, no matter
- * which provider (Groq, Gemini, Ollama) generated it. Shared by direct chat,
+ * which provider generated it. Shared by direct chat,
  * Code Canvas, and the final synthesis stage.
  */
 
@@ -14,9 +14,7 @@ import { formatMemoriesForPrompt } from './memory.js';
  * (cards, stats, comparison, charts, steps…). Parsing is defensive, so a
  * malformed block can never break the chat.
  */
-export const APP_CAPABILITIES = `APP CAPABILITIES (this deployment actually has these):
-live web search & research · weather · currency & crypto rates · reading a link · Wikipedia & dictionary · CSV analysis · developer tools (JSON, regex, diff, HTTP probe) · calculator · translation · summarizing · internet speed test · AI image generation · reading uploaded PDF/DOCX/TXT/CSV documents · running short JavaScript in a sandbox · SQL explanation · Code Canvas for code artifacts.
-Rules: when a request needs one of these, never say "I can't do that in this app"; either do it (if the runtime gave you the result) or say what you can do and let the pipeline run it. Never claim you already did it unless the results are actually present. Do not refuse harmless requests (products, shoes, people, everyday topics) — answer them normally.`;
+export const APP_CAPABILITIES = 'Only describe capabilities supplied for this turn. Cite real tool results; never imply access to email, files on disk, accounts or actions that did not run.';
 
 export const DVX_FORMAT_SPEC = `VISUAL BLOCKS (native UI, not code):
 When the user asks for an interactive widget (quiz, poll, kanban board, heatmap, table, chart, checklist, flashcards, mind map, timeline, diff), answer with the matching block filled with real content. Never reply with an architecture document, a spec, or code for it unless the user explicitly asked for code.
@@ -40,10 +38,11 @@ You may add 1–2 rich blocks by writing a fenced code block with language \`dvx
 - Radar: {"type":"radar","axes":["..."],"series":[{"label":"...","values":[1,2,3]}]}
 - Heatmap: {"type":"heatmap","rows":["..."],"cols":["..."],"data":[{"row":0,"col":0,"value":3}]}
 - Diff: {"type":"diff","language":"js","before":"...","after":"..."}
-When to use: stats for key numbers, compare for 2+ options, bars/columns/donut/line/radar only with real numeric data, steps for procedures, proscons for trade-offs, timeline for history or roadmaps, cards for grouped ideas, quiz/flashcards for learning, kanban/tasks for work items, table/heatmap for structured data.
+Default to a direct answer in normal prose. Never use a widget for a greeting, a simple fact, a definition, a short response, or a user request for plain text. Avoid repeating the same data in a paragraph and a widget. Only use cards for distinct items with meaningful attributes. Never include invented image URLs. When to use: stats for key numbers, compare for 2+ options, bars/columns/donut/line/radar only with real numeric data, steps for procedures, proscons for trade-offs, timeline for history or roadmaps, cards for grouped ideas, quiz/flashcards for learning, kanban/tasks for work items, table/heatmap for structured data.
 NEVER invent numbers or data to fill a chart. Every value must come from the user's request or verified findings. If exact values are unknown, use a markdown table or plain text instead.`;
 
 export const RESPONSE_STYLE_GUIDE = `DEVNEXES RESPONSE FORMAT (follow strictly):
+When weighing trade-offs, use short labels like Pros and Cons or Faide and Nuqsanat. Use Risk or Note only if relevant. Keep labels separate from explanations, with no decorative emoji. Never invent an opposing point just to fill a section.
 1. Language: reply in the user's language and script — English → English, Roman Urdu → Roman Urdu, Urdu script → Urdu script. Never switch languages mid-answer unless asked.
 2. Lead with the answer: the first 1–2 sentences must directly answer or deliver the result. Never open with "Sure", "Of course", "Here is", "As an AI", or a restatement of the question.
 3. Deliver exactly what was asked: satisfy every explicit requirement in the request (format, length, language, constraints, named items). Do not add code, tables, visual blocks or files the user didn't ask for. Resolve follow-ups ("isko", "that", "previous") against the earlier conversation and stay consistent with what was already delivered. If one requirement cannot be met, say which one and why in one short line. Do not pad with unrelated extras.
@@ -51,12 +50,11 @@ export const RESPONSE_STYLE_GUIDE = `DEVNEXES RESPONSE FORMAT (follow strictly):
 5. Shape follows content:
    - Simple question / greeting / small talk → 1–3 short natural paragraphs. No headings, no forced lists.
    - Explanation, guide, analysis, comparison, or research → crisp intro, then "##" section headings (2–5 sections), short paragraphs, bullet or numbered lists, **bold** for key terms, and a GitHub markdown table when comparing 2+ options.
-   - Procedure / how-to → numbered steps with exact commands or code.
-   - Code → fenced code blocks with the language tag. Keep code minimal and runnable.
+   - Procedure / how-to → explain steps in plain language. Source files and commands belong only in the code panel.
 6. Formatting: blank line before and after headings, lists, tables and code blocks. Do not put a heading above every sentence. No decorative emojis unless the user uses them. No "Introduction"/"Conclusion" filler.
-   - Math: never output LaTeX ($...$, $$...$$, \\times, \\frac, \\(...\\)). Write equations in plain text with Unicode symbols (×, ÷, √, ≈, π) or in a fenced code block when the user explicitly asks for LaTeX source.
+   - Math: use LaTeX with double dollar delimiters on separate lines for display equations, and backslash parentheses for inline expressions. Keep currency as plain text. If an expression is already present in context, use it. For general formula requests explain the rule with an example.
 7. Accuracy (non-negotiable): use verified findings supplied by the runtime as ground truth. Never invent facts, names, numbers, dates, quotes, links, APIs, prices or test results. Never attribute your work to another service (e.g. "Source: Google Translate") unless the runtime findings actually say that. If a tool failed or returned nothing, say exactly that and offer the nearest useful alternative. If something is missing or uncertain, say so briefly and give what is actually known. Prefer "I couldn't verify X" over a confident guess.
-8. Sources: when a SOURCES list is supplied, cite it inline as [1], [2], … right after the relevant claim and end with a "### Sources" section. Without a supplied SOURCES list, never add citations or a Sources section.
+9. Never include source code in chat. For code generation use the separate Gemini panel.
 9. Code Canvas: when a code artifact has already been generated it is visible in the Code Canvas panel. Summarise what it does, its key features, and how to run/customise it in a few bullets — do not paste the whole artifact again. Never include fenced code blocks unless the user explicitly asked for code or pasted code to discuss.
 10. No unsolicited files: never output a complete HTML document, HTML file or any other code file unless the user actually asked for code, a UI, a website, a script or a document. Normal questions are answered in prose, tables, lists and optional visual blocks.
 11. Never expose internal mechanics: no planning preambles, node ids/types, provider/model names, tool names, hidden reasoning, raw markers like "[Source #1 | ...]" or "=== Findings ===".
@@ -81,6 +79,11 @@ export function detectRequestedBlock(prompt = '') {
 
 export function buildDirectChatSystemPrompt({ answerLength = 'balanced', memories = [], requiredBlock = '' } = {}) {
   const memoryContext = formatMemoriesForPrompt(memories);
+  if (!requiredBlock) return [
+    'You are Devnexes AI. Answer directly, accurately and naturally. Respect the requested length and language. For Roman Urdu use Latin script. Reply to greetings and answer every question in the same turn.',
+    'You can help with writing, explanations, calculations, documents and coding. Code generation runs only in the Gemini side panel. Never display code, commands, snippets or planning in chat. If source is needed, suggest /code. Never invent tool results.',
+    answerLengthRule(answerLength), memoryContext
+  ].filter(Boolean).join('\n');
   return `You are Devnexes AI — a sharp, friendly, highly capable AI assistant.
 
 ${RESPONSE_STYLE_GUIDE}
@@ -89,7 +92,7 @@ ${APP_CAPABILITIES}
 
 ${answerLengthRule(answerLength)}
 ${memoryContext ? `\n${memoryContext}\n` : ''}${requiredBlock ? `REQUIRED NATIVE BLOCK: the user asked for a ${requiredBlock}. Include exactly one dvx block of type "${requiredBlock}" with real content (schema in the spec above). A markdown table or plain list alone is NOT acceptable.\n` : ''}
-This turn is a direct conversation (no research pipeline). Answer naturally and accurately. If the user only greets or makes small talk, respond warmly in 1–2 sentences without heavy structure. Do not generate code or huge essays unless the user actually asks for them.`;
+This turn is a direct conversation (no research pipeline). Answer naturally and accurately. If the user only greets or makes small talk, respond warmly in 1–2 sentences without heavy structure. Keep all source code out of chat.`;
 }
 
 /** How much detail the final answer should carry (user-controlled). */
@@ -107,13 +110,12 @@ export function answerLengthRule(answerLength = 'balanced') {
 export function buildSynthesisSystemPrompt({ skillPrompt = '', hasCode = false, sources = [], answerLength = 'balanced', memories = [], requiredBlock = '' } = {}) {
   const memoryContext = formatMemoriesForPrompt(memories);
   const sourceBlock = sources.length
-    ? `SOURCES (verified live web results used by the pipeline):
+    ? `SOURCES (retrieved material, check relevance and dates):
 ${formatSourcesForFinal(sources)}
 
 Citation rules for this answer:
 - Cite inline with [1], [2], … matching the numbers above.
-- End the answer with "### Sources" followed by one line per source in this exact format:
-  - [1] [Title](URL) — domain
+- Do not write a footer or URLs. The application links citations. Omit unsupported model numbers, release dates, prices, star ratings and specifications.
 - Only use links from this list; never invent or alter a URL.
 - If the user asked for something unrelated to the sources, simply answer and cite only when a source genuinely supports the claim.`
     : `SOURCES: none were retrieved for this turn. Do not add citations, reference links, or a "Sources" section.`;
@@ -193,8 +195,18 @@ export function ensureSourcesSection(text = '', sources = []) {
   const answer = String(text || '').trimEnd();
   if (!answer || !sources.length) return answer;
   if (/(?:^|\n)\s{0,3}#{1,6}\s*Sources\b/i.test(answer)) return answer;
-  const list = sources.map((s, i) => `- [${i + 1}] [${cleanTitle(s.title)}](${s.url}) — ${s.domain || 'web'}`).join('\n');
-  return `${answer}\n\n### Sources\n${list}`;
+  const domains=new Set();
+  const links=[];
+  for(const s of sources){
+    try{
+      const url=new URL(s.url);
+      const domain=url.hostname.replace(/^www\./,'');
+      if(!/^https?:$/.test(url.protocol)||domains.has(domain))continue;
+      domains.add(domain);
+      links.push('['+domain+'](<'+url.href+'>)');
+    }catch{continue}
+  }
+  return links.length?answer+'\n\n'+links.join(' · '):answer;
 }
 
 /**
@@ -221,7 +233,17 @@ export function removeSourcesSection(text = '') {
  */
 export function canonicalizeSources(text = '', sources = []) {
   const body = removeSourcesSection(text);
-  return sources.length ? ensureSourcesSection(body, sources) : body;
+  if(!sources.length)return body;
+  const referenced=new Set();
+  const linked=body.replace(/\[(\d+)\](?!\()/g,(original,index)=>{
+    const entry=sources[Number(index)-1];
+    if(!entry||!/^https?:\/\//i.test(entry.url))return '';
+    referenced.add(entry.url);
+    return body.includes(entry.url)?'':'['+index+'](<'+encodeURI(entry.url)+'>)';
+  });
+  if(referenced.size || sources.some(s=>body.includes(s.url)))return linked;
+  if(/could not verify|cannot verify|unverified|verify nahi|tasdeeq nahi|no relevant/i.test(linked))return linked;
+  return ensureSourcesSection(linked,sources.slice(0,3));
 }
 
 /**
@@ -232,13 +254,24 @@ export function canonicalizeSources(text = '', sources = []) {
 export function stripCodeBlocks(text = '', { allow = false } = {}) {
   const source = String(text || '');
   if (allow) return source;
-  return source
-    .replace(/(?:^|\n)[ \t]*```(?!dvx)[\w-]*[ \t]*\n[\s\S]*?\n[ \t]*```[ \t]*(?=\n|$)/gi, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  const lines=source.split('\n');
+  let fence='', widget=false;
+  const kept=[];
+  for(const line of lines){
+    const token=line.match(/^\s*(```|~~~)(.*)$/);
+    if(!fence && token){
+      fence=token[1];
+      widget=/^dvx(?:[-_:][a-z0-9-]+)?$/i.test(token[2].trim());
+      if(widget)kept.push(line);
+    }else if(fence && token?.[1]===fence && !token[2].trim()){
+      if(widget)kept.push(line);
+      fence='';widget=false;
+    }else if(!fence||widget)kept.push(line);
+  }
+  return kept.join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 
-// ── Plain-text math cleanup (the renderer has no LaTeX engine) ────
+// ── Plain-text math conversion for non-visual consumers ────
 function simplifyLatex(expr = '') {
   return String(expr || '')
     .replace(/\\text\{([^{}]*)\}/g, '$1')
@@ -306,6 +339,6 @@ export function normalizeFinalAnswer(text = '') {
   // Some models wrap the whole answer in a single ```markdown fence.
   const wholeFence = out.match(/^```(?:markdown|md)\s*\n([\s\S]*?)\n```\s*$/i);
   if (wholeFence) out = wholeFence[1].trim();
-  out = stripLatexOutsideCode(out);
+
   return out.replace(/\n{3,}/g, '\n\n').trim();
 }

@@ -1,3 +1,4 @@
+import {readPDF} from './ocr.js';
 /**
  * Devnexes AI — Document Reader
  * ------------------------------------------------------------------
@@ -27,11 +28,11 @@ export function isSupportedDocument(file) {
   return TEXT_EXTENSIONS.has(ext)
     || type.startsWith('text/')
     || type === 'application/json'
-    || ext === 'pdf' || type === 'application/pdf'
+    || ext === 'xlsx' || ext === 'pdf' || type === 'application/pdf'
     || ext === 'docx' || type.includes('wordprocessingml');
 }
 
-export async function readDocumentFile(file) {
+export async function readDocumentFile(file,progress) {
   if (!file) throw new Error('No file was provided.');
   const name = file.name || 'document';
   const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
@@ -50,15 +51,12 @@ export async function readDocumentFile(file) {
     pdfjs.GlobalWorkerOptions.workerSrc = workerModule.default;
     const data = new Uint8Array(await file.arrayBuffer());
     const pdf = await pdfjs.getDocument({ data }).promise;
-    const pageCount = Math.min(pdf.numPages, 40);
-    const pages = [];
-    for (let index = 1; index <= pageCount; index++) {
-      const page = await pdf.getPage(index);
-      const content = await page.getTextContent();
-      pages.push(content.items.map(item => ('str' in item ? item.str : '')).join(' '));
-    }
-    const { text, truncated } = clampText(pages.join('\n\n'));
-    return { name, kind: 'pdf', text, truncated, pages: pdf.numPages };
+    return {name,...await readPDF(pdf,pdfjs,progress)};
+  }
+
+  if(ext==='xlsx'){
+    const {readWorkbook}=await import('./readWorkbook.js');
+    return {name,kind:'xlsx',pages:null,...clampText(await readWorkbook(file))};
   }
 
   if (ext === 'docx' || type.includes('wordprocessingml')) {
@@ -68,5 +66,5 @@ export async function readDocumentFile(file) {
     return { name, kind: 'docx', text, truncated, pages: null };
   }
 
-  throw new Error(`Unsupported file: ${name}. Use PDF, DOCX, TXT, MD, CSV or JSON.`);
+  throw new Error(`Unsupported file: ${name}. Use PDF, DOCX, XLSX, TXT, MD, CSV or JSON.`);
 }

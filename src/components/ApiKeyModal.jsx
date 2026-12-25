@@ -1,3 +1,4 @@
+import {visionBackupEnabled,saveVisionBackup,hasOpenRouter,saveOpenRouterKey,validOpenRouterKey} from '../services/providers/openRouter';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Key,
@@ -8,17 +9,14 @@ import {
   Zap,
   Sparkles,
   Search,
-  Server,
-  RefreshCw,
   AlertTriangle
 } from 'lucide-react';
 import { getGroqKeysStatus, saveGroqApiKeys } from '../services/providers/groqProvider';
 import { getGeminiKeysStatus, saveGeminiApiKeys } from '../services/providers/geminiProvider';
 import { getSearchStatus, saveTavilyKey } from '../services/searchProvider';
-import { listOllamaModels } from '../services/providers/ollamaProvider';
 import { isRealKey } from '../services/providers/env';
 
-const EMPTY_INPUTS = { groq: ['', '', ''], gemini: ['', '', ''], tavily: '' };
+const EMPTY_INPUTS = { groq: ['', '', ''], gemini: ['', '', ''], openrouter:'', tavily: '' };
 
 function keyState(slot) {
   if (!slot.configured) return { label: 'Empty', dot: 'bg-ink-300 dark:bg-ink-600', badge: 'bg-ink-100 text-ink-500 border-ink-200 dark:bg-ink-800/70 dark:text-ink-400 dark:border-ink-700' };
@@ -142,9 +140,9 @@ const inputClass = 'w-full px-2.5 py-1.5 rounded-lg text-[11.5px] font-mono bg-w
 export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
   const [groqKeys, setGroqKeys] = useState([]);
   const [geminiKeys, setGeminiKeys] = useState([]);
+  const [backup,setBackup]=useState(false);
+  const [routerReady,setRouterReady]=useState(false);
   const [searchInfo, setSearchInfo] = useState({ configured: false, maskedKey: '' });
-  const [localModels, setLocalModels] = useState([]);
-  const [probingLocal, setProbingLocal] = useState(false);
   const [inputs, setInputs] = useState(EMPTY_INPUTS);
   const [notice, setNotice] = useState({ tone: 'emerald', text: '' });
 
@@ -152,23 +150,16 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
     setGroqKeys(getGroqKeysStatus());
     setGeminiKeys(getGeminiKeysStatus());
     setSearchInfo(getSearchStatus());
+    setRouterReady(hasOpenRouter());
   }, []);
 
-  // Refresh statuses whenever the modal opens; probe local Ollama once.
   useEffect(() => {
     if (!isOpen) return;
     refresh();
+    setBackup(visionBackupEnabled());
     setInputs(EMPTY_INPUTS);
     setNotice({ tone: 'emerald', text: '' });
 
-    const controller = new AbortController();
-    setProbingLocal(true);
-    listOllamaModels({ signal: controller.signal }).then(models => {
-      if (controller.signal.aborted) return;
-      setLocalModels(models);
-      setProbingLocal(false);
-    });
-    return () => controller.abort();
   }, [isOpen, refresh]);
 
   const hasCooldown = [...groqKeys, ...geminiKeys].some(slot => slot.configured && (slot.inCooldown || slot.invalid));
@@ -181,7 +172,7 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
   const handleInput = (provider, index, value) => {
     setNotice(prev => (prev.text ? { ...prev, text: '' } : prev));
     setInputs(prev => {
-      if (provider === 'tavily') return { ...prev, tavily: value };
+      if (provider === 'tavily'||provider==='openrouter') return { ...prev, [provider]: value };
       const next = [...prev[provider]];
       next[index] = value;
       return { ...prev, [provider]: next };
@@ -194,8 +185,15 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
     const gemini = inputs.gemini.map(key => key.trim());
     const tavily = inputs.tavily.trim();
 
-    const entered = [...groq, ...gemini, tavily].filter(Boolean);
-    if (!entered.length) {
+    const openrouter=inputs.openrouter.trim();
+    if(openrouter&&!validOpenRouterKey(openrouter)){
+      setNotice({tone:'rose',text:'Enter a valid OpenRouter key beginning with sk-or-.'});return;
+    }
+    const entered = [...groq, ...gemini, tavily, openrouter].filter(Boolean);
+    if(backup&&!openrouter&&!routerReady){
+      setNotice({tone:'amber',text:'Add your OpenRouter key to enable free vision backup.'});return;
+    }
+    if (!entered.length&&backup===visionBackupEnabled()) {
       setNotice({ tone: 'amber', text: 'Enter at least one key to save, or reset browser overrides.' });
       return;
     }
@@ -204,6 +202,12 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
       return;
     }
 
+    if(openrouter&&!saveOpenRouterKey(openrouter)){
+      setNotice({tone:'rose',text:'Browser storage unavailable. The key was not saved.'});return;
+    }
+    if(!saveVisionBackup(backup)){
+      setNotice({tone:'rose',text:'Browser storage unavailable. Vision preference was not saved.'});return;
+    }
     if (groq.some(Boolean)) saveGroqApiKeys(groq);
     if (gemini.some(Boolean)) saveGeminiApiKeys(gemini);
     if (tavily) saveTavilyKey(tavily);
@@ -218,6 +222,7 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
     saveGroqApiKeys(['', '', '']);
     saveGeminiApiKeys(['', '', '']);
     saveTavilyKey('');
+    saveOpenRouterKey('');saveVisionBackup(false);setBackup(false);
     setInputs(EMPTY_INPUTS);
     refresh();
     onKeysChanged?.();
@@ -246,7 +251,7 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
             </div>
             <div className="min-w-0">
               <h2 className="text-xs sm:text-sm font-semibold text-ink-900 dark:text-ink-50 truncate">AI Providers &amp; Keys</h2>
-              <p className="text-[11px] sm:text-xs text-ink-500 dark:text-ink-400 truncate">Groq + Gemini primary · Tavily search · Ollama fallback</p>
+            <p className="text-xs text-ink-500">Groq for chat · Gemini for code · Tavily for search</p>
             </div>
           </div>
           <button
@@ -263,17 +268,36 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
           <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 flex items-start gap-2 text-[11px] text-blue-900 dark:text-blue-300 leading-relaxed">
             <ShieldCheck size={14} className="shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
             <p>
-              Requests automatically fail over across keys and providers. Keys are masked here and never logged in chat.
-              Keys are not entered above? The deployment <code className="font-mono">.env</code> values are already active.
+              Browser keys are saved locally for this account. Only use a trusted device. A configured key is checked on its first request.
             </p>
           </div>
+
+          <ProviderCard
+            icon={ShieldCheck}
+            iconClass="bg-indigo-50 text-indigo-600 border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300"
+            title="OpenRouter Free"
+            subtitle="Research, verification and optional vision backup"
+            summary={routerReady?{tone:'emerald',label:'Configured'}:{tone:'slate',label:'Optional'}}
+            docsUrl="https://openrouter.ai/settings/keys"
+            docsLabel="Create an OpenRouter API key"
+          >
+            <input className={inputClass} type="password" autoComplete="off"
+              aria-label="OpenRouter API key" placeholder={routerReady?'Enter a replacement key':'sk-or-…'}
+              value={inputs.openrouter} onChange={e=>handleInput('openrouter',0,e.target.value)}/>
+            <p className="text-xs text-[var(--text-2)]">Uses openrouter/free. Research requests and the evidence being checked go to OpenRouter and a selected model provider.</p>
+            <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--soft)] p-3 cursor-pointer">
+              <input type="checkbox" checked={backup} onChange={e=>setBackup(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-blue-600"/>
+              <span><strong className="block text-sm">Free vision backup</strong>
+              <span className="block mt-1 text-[13px] leading-relaxed text-[var(--text-2)]">If Groq is busy or reaches its limit, send the image and question to a free model via OpenRouter. This includes individual images from ZIPs and OCR checks. Free models have usage limits.</span></span>
+            </label>
+          </ProviderCard>
 
           {/* Groq */}
           <ProviderCard
             icon={Zap}
             iconClass="bg-orange-50 text-orange-600 border-orange-200/80 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-900/50"
             title="Groq Cloud"
-            subtitle="Primary reasoning · 3-key rotation + model chain"
+            subtitle="Chat, reasoning, planning and vision"
             summary={groqSummary}
             docsUrl="https://console.groq.com/keys"
             docsLabel="Get a Groq API key"
@@ -303,7 +327,7 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
             icon={Sparkles}
             iconClass="bg-sky-50 text-sky-600 border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-900/50"
             title="Google Gemini"
-            subtitle="Vision / OCR · JSON planning · code & fallback text"
+            subtitle="Code generation and edits in the side panel only"
             summary={geminiSummary}
             docsUrl="https://aistudio.google.com/app/apikey"
             docsLabel="Get a Gemini API key"
@@ -362,44 +386,6 @@ export default function ApiKeyModal({ isOpen, onClose, onKeysChanged }) {
                 aria-label="Tavily API key"
               />
             </OverrideDetails>
-          </ProviderCard>
-
-          {/* Ollama local */}
-          <ProviderCard
-            icon={Server}
-            iconClass="bg-emerald-50 text-emerald-600 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50"
-            title="Ollama (Local Fallback)"
-            subtitle="Optional · runs on this machine, no key needed"
-            summary={probingLocal
-              ? { tone: 'slate', label: 'Checking…' }
-              : localModels.length
-                ? { tone: 'emerald', label: `Running · ${localModels.length} model${localModels.length === 1 ? '' : 's'}` }
-                : { tone: 'slate', label: 'Not detected' }}
-          >
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-ink-50/90 dark:bg-ink-900/60 border border-ink-200/70 dark:border-ink-800 text-[11px] text-ink-600 dark:text-ink-300">
-              <span className="truncate">
-                {probingLocal
-                  ? 'Probing local Ollama…'
-                  : localModels.length
-                    ? `Available: ${localModels.map(model => model.id).join(', ')}`
-                    : 'Only used if cloud providers fail. Start Ollama to enable it.'}
-              </span>
-              <button
-                type="button"
-                onClick={async () => {
-                  setProbingLocal(true);
-                  try {
-                    setLocalModels(await listOllamaModels());
-                  } finally {
-                    setProbingLocal(false);
-                  }
-                }}
-                className="p-1 rounded-md text-ink-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-ink-100 dark:hover:bg-ink-800 transition-colors cursor-pointer shrink-0"
-                title="Re-check Ollama"
-              >
-                <RefreshCw size={11.5} className={probingLocal ? 'animate-spin' : ''} />
-              </button>
-            </div>
           </ProviderCard>
 
           {notice.text && (
