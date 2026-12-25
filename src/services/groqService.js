@@ -1,3 +1,4 @@
+import {commandReply} from './commandReply.js';
 import {attachmentTask} from './attachments.js';
 import {derivativeReply} from './formula.js';
 import {subscriptionSearch,changeView} from './answerView.js';
@@ -205,6 +206,14 @@ Rules: valid JSON, no comments, no trailing commas; keep every fact, option and 
 export async function generateDynamicAgentPipeline(options){
  const history=options.messagesHistory||[];
  const q=(options.userPrompt||'').trim();
+ if(!options.userImage&&!options.attachments?.length){
+   const reply=await commandReply(q,history,options);
+   if(reply){
+     options.signal?.throwIfAborted();
+     options.onStepUpdate?.([reply],!reply.command);
+     return {hasCode:false};
+   }
+ }
 
  if(!options.userImage&&!options.forceCanvasCode&&!options.forceWebSearch&&!options.attachments?.length){
    const math=await derivativeReply(q,history);
@@ -522,7 +531,7 @@ async function runChat({
         if(replyProblem(result.text,query)) result.text='Jawab mein ghalti aa rahi hai. Dobara koshish karein.';
       }
 
-      steps[0].content = polishDirect(result.text) || 'For source code, choose Canvas Code or use /code.';
+      steps[0].content = polishDirect(result.text) || (roman(query)?'Jawab tayyar nahi hua. Dobara koshish karein.':'I couldn’t prepare the answer. Please try again.');
       if(steps[0].content.length<300&&/^(?:could you|please specify|which|what (?:would|is your|kind|topic)|can you (?:provide|share|clarify)|kis|kya aap|aap kis|kaun sa)[^.!?؟]+[?؟]$/i.test(steps[0].content.trim())&&!/\b(translate|question|quiz|example|interview|rewrite|tarjuma)\b/i.test(query)){
         onStepUpdate?.([...(planning?[planning]:[]),ask(steps[0].content)]);
         return {hasCode:false,needsClarification:true};

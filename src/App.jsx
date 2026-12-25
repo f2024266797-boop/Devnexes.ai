@@ -30,6 +30,7 @@ import {
   AlertCircle,
   Code2,
   PanelLeftOpen,
+  SquarePen,
   ArrowDown,
   X,
   Copy,
@@ -38,6 +39,14 @@ import {
   Pencil,
 } from 'lucide-react';
 
+
+function savePreference(key,value) {
+  try {
+    localStorage.setItem(key,value);
+  } catch {
+    window.dispatchEvent(new Event('preference-warning'));
+  }
+}
 
 const createInitialConversation = () => ({
   id: `conv-${Date.now()}`,
@@ -210,7 +219,7 @@ function Workspace({ session }) {
     setAnswerLength(previous => {
       const order = ['balanced', 'short', 'detailed'];
       const next = order[(order.indexOf(previous) + 1) % order.length];
-      localStorage.setItem(scopedKey('answerLength'), next);
+      savePreference(scopedKey('answerLength'), next);
       return next;
     });
   }, []);
@@ -332,9 +341,14 @@ function Workspace({ session }) {
 
   const [syncWarning,setSyncWarning]=useState(false);
   useEffect(()=>{
-    const warn=()=>setSyncWarning(true);
+    const warn=()=>setSyncWarning('Could not save all files locally. Export before leaving.');
+    const preferenceWarning=()=>setSyncWarning('Browser storage is unavailable. Your last chat selection or settings may reset on reload.');
+    window.addEventListener('preference-warning',preferenceWarning);
     window.addEventListener('workspace-warning',warn);
-    return ()=>window.removeEventListener('workspace-warning',warn);
+    return ()=>{
+      window.removeEventListener('workspace-warning',warn);
+      window.removeEventListener('preference-warning',preferenceWarning);
+    };
   },[]);
   useEffect(()=>{
     if(!hasPending)saveWorkspace(allChats);
@@ -373,14 +387,14 @@ function Workspace({ session }) {
   // Persist activeId to localStorage
   useEffect(() => {
     if (activeId) {
-      localStorage.setItem(scopedKey('devnexes_active_id'), activeId);
+      savePreference(scopedKey('devnexes_active_id'), activeId);
     }
   }, [activeId]);
 
   // Persist selected model to localStorage
   useEffect(() => {
     if (selectedModel) {
-      localStorage.setItem(scopedKey('devnexes_selected_model'), selectedModel);
+      savePreference(scopedKey('devnexes_selected_model'), selectedModel);
     }
   }, [selectedModel]);
 
@@ -388,10 +402,10 @@ function Workspace({ session }) {
   useEffect(() => {
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
+      savePreference('theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
+      savePreference('theme', 'light');
     }
   }, [isDarkMode]);
 
@@ -448,18 +462,25 @@ function Workspace({ session }) {
   useEffect(() => {
     const chat = conversationsRef.current.find(item => item.id === activeId);
     const artifact = chat?.messages.slice().reverse().flatMap(msg => msg.traceData?.steps || []).find(step => step.code);
-    setIdePanel({isOpen:Boolean(artifact), code:artifact?.code || '', title:artifact?.title || '', language:artifact?.language || ''});
+    setIdePanel({isOpen:Boolean(artifact)&&!chat?.messages.at(-1)?.traceData?.steps?.some(step=>step.command), code:artifact?.code || '', title:artifact?.title || '', language:artifact?.language || ''});
   }, [activeId]);
   const handleSelectConv = useCallback((id) => setActiveId(id), []);
 
   const handleNewChat = useCallback(() => {
     setReply(null);
+    setJumpTarget(null);
+    setJump('');
+    setPreviewModal({isOpen:false,code:'',title:''});
+    setSelectedImageModal({isOpen:false,url:''});
+    if(window.innerWidth<768)setIsSidebarCollapsed(true);
     const fresh=createInitialConversation();
     setEditingMsgId(null);
     setEditingText('');
     setConversations(prev=>[fresh,...prev.filter(c=>c.deleted||c.messages.length)]);
     setActiveId(fresh.id);
-    requestAnimationFrame(()=>document.querySelector('.welcome-canvas textarea')?.focus({preventScroll:true}));
+    requestAnimationFrame(()=>{
+      if(activeIdRef.current===fresh.id)document.querySelector('.welcome-canvas textarea')?.focus({preventScroll:true});
+    });
     setIsWebSearchActive(false); setIsCanvasCodeActive(false); setAgentTraceMode(false);
   }, []);
 
@@ -510,6 +531,7 @@ function Workspace({ session }) {
     const applyUpdate = ({ steps, isDirect }) => {
       const artifact = steps.find(step => step.type === 'code' || step.type === 'artifact');
       lastSteps = steps;
+      if (steps.some(step=>step.command) && activeIdRef.current === convId) setIdePanel(prev=>({...prev,isOpen:false}));
       if (artifact && activeIdRef.current === convId) {
         const openNow = !opened;
         opened = true;
@@ -750,7 +772,7 @@ function Workspace({ session }) {
 
   return (
     <div className={`dv-workspace flex h-[100dvh] max-h-[100dvh] w-full max-w-full font-sans overflow-hidden ${isDarkMode ? 'bg-[var(--surface)] text-ink-100' : 'bg-[var(--surface)] text-ink-900'}`}>
-      {syncWarning&&<button role="alert" className="fixed top-2 inset-x-5 z-50 bg-amber-100 text-black p-3" onClick={()=>setSyncWarning(false)}>Could not save all files locally. Export before leaving.</button>}
+      {syncWarning&&<button role="alert" className="fixed top-2 inset-x-5 z-50 bg-amber-100 text-black p-3" onClick={()=>setSyncWarning(false)}>{syncWarning} ×</button>}
 
       {/* Sidebar */}
       <Sidebar
@@ -787,9 +809,10 @@ function Workspace({ session }) {
           {/* Header (Fully Transparent & Borderless Header Bar) */}
           <header className="topline">
             {isSidebarCollapsed&&<button onClick={()=>setIsSidebarCollapsed(false)} title="Open sidebar" aria-label="Open sidebar"><PanelLeftOpen size={18}/></button>}
-            <strong>{activeConv?.messages.length?activeConv.title:isSidebarCollapsed?'Devnexes AI':''}</strong>
+            <strong>{activeConv?.messages.length?activeConv.title:'New chat'}</strong>
 
             <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
+              {isSidebarCollapsed&&<button type="button" onClick={handleNewChat} title="New chat" aria-label="New chat"><SquarePen size={18}/></button>}
               {jump&&promptId&&(
                 <button type="button" className="chat-jump" data-jump={jump}
                   onClick={jumpToTurn}
@@ -934,7 +957,7 @@ function Workspace({ session }) {
                         {msg.id !== pendingId && hasAnswer(msg) && !msg.traceData?.steps?.some(s=>s.clarification) && (
                           <div className="response-actions">
                             {/* Copy */}
-                            <button
+                            {!msg.traceData?.steps?.some(step=>step.command) && <button
                               onClick={() => {
                                 const value=msg.content||msg.traceData?.steps?.find(s=>s.type==='response')?.content||'';
                                 handleCopyMessage(msg.id,readyNotice(value)?readable(msg):value);
@@ -943,7 +966,7 @@ function Workspace({ session }) {
                               title="Copy response"
                             >
                               {copiedMsgId === msg.id ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
-                            </button>
+                            </button>}
 
                             <MessageActions message={msg} busy={isLoading} onReply={quote} onBranch={()=>fork(msg)} onSave={()=>bookmark(msg.id)}/>
                             {/* Regenerate */}

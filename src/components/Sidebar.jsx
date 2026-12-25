@@ -105,7 +105,7 @@ function Sidebar({
   },[isCollapsed,onToggleCollapse]);
   if(isCollapsed)return null;
   const query=search.trim().toLowerCase();
-  const list=conversations.filter(item=>item.messages.length && (!query||item.title?.toLowerCase().includes(query)||
+  const list=conversations.filter(item=>(item.messages.length || item.id===activeId) && (!query||item.title?.toLowerCase().includes(query)||
     item.messages.some(m=>{
       const text=m.role==='user'?(m.displayContent??m.content):m.traceData?.steps?.find(s=>s.type==='response')?.content||m.content;
       return text?.toLowerCase().includes(query)||m.attachments?.some(f=>f.name?.toLowerCase().includes(query));
@@ -121,7 +121,7 @@ function Sidebar({
     <button className="veil" aria-label="Close sidebar" onClick={onToggleCollapse}/>
     <aside className="rail library" style={{width:sidebarWidth}} onKeyDown={e=>{if(e.key==='Escape'){if(actions)setActions(null);else if(confirmDeleteId)setConfirmDeleteId(null);else if(menu)setMenu(false);else onToggleCollapse()}}}>
       <div className="brand"><img width="31" src="/devnexes-logo.png" alt=""/>Devnexes AI<button title="Collapse sidebar" onClick={onToggleCollapse}><PanelLeftClose size={17}/></button></div>
-      <button className="new" onClick={()=>{setSearch('');onNewChat();handleMobileClose()}}><Plus size={18}/>New chat</button>
+      <button className="new" onClick={()=>{setSearch('');setActions(null);setRename(null);setMenu(false);setConfirmDeleteId(null);onNewChat()}}><Plus size={18}/>New chat</button>
       <label><Search size={16}/><input ref={searchRef} type="search" placeholder="Search chats" aria-label="Search chats" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{
         if(e.key==='Escape'&&search){e.stopPropagation();setSearch('')}
         if(e.key==='Enter'&&list.length){onSelectConv(list[0].id);handleMobileClose()}

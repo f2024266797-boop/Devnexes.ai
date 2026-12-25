@@ -1,3 +1,4 @@
+import CommandReply from './CommandReply';
 import './codeTile.css';
 import {codeTiles,readyNotice,codeDetails} from '../services/codeTile';
 import ImageReadings from './ImageReadings';
@@ -90,7 +91,7 @@ export default function AgentTraceTree({traceData,isExecuting,onOpenIdePanel,onV
     {working&&!intro&&!nodes.length&&<div role="status" className="run-summary"><NodeIcon status="running"/>Preparing answer…</div>}
     {steps.find(s=>s.notice)&&<p role="status" className="text-sm text-amber-600">{steps.find(s=>s.notice).notice}</p>}
     {answer?.photo?.startsWith("data:image/")&&<a href={answer.photo} download="photo.webp" className="block w-fit max-w-full"><img className="rounded-2xl max-w-full max-h-96" alt={response} src={answer.photo}/><span className="text-sm text-[var(--accent)]">Download image</span></a>}
-    {response&&!(files.length&&readyNotice(response))&&<div className="dv-answer">{answer?.visualResults||answer?.overview?<ImageReadings answer={answer} onSelect={onSelectPhoto}/>:literal?<ToolResult value={response}/>:<MarkdownRenderer content={response} view={answer.view}/>}</div>}
+    {response&&!(files.length&&readyNotice(response))&&<div className="dv-answer">{answer?.command?<CommandReply value={response}/>:answer?.visualResults||answer?.overview?<ImageReadings answer={answer} onSelect={onSelectPhoto}/>:literal?<ToolResult value={response}/>:<MarkdownRenderer content={response} view={answer.view}/>}</div>}
     {!isExecuting&&steps.some(s=>s.visionSetup)&&onVisionSettings&&<button className="run-file" type="button" onClick={onVisionSettings}>Free vision backup · API Keys <ChevronRight size={16}/></button>}
     {steps.filter(s=>s.type==='references'&&s.search).map(s=><References key={s.id} step={s}/>)}
     {transcript&&response&&<button className="run-file" type="button" onClick={downloadText}>Download text · TXT</button>}
